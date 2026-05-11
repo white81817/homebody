@@ -35,3 +35,6 @@ minio_data/
 renders/
 *.png
 *.exr
+
+# Claude Code
+.claude/

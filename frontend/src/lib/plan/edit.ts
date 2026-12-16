@@ -220,6 +220,8 @@ export function calibrate(plan: PlanV1, a: P, b: P, lengthMm: number): PlanV1 {
     }
   })
   const next: PlanV1 = { ...plan, walls, openings, rooms, columns, annotations }
+  if (plan.furniture) next.furniture = plan.furniture.map(f => ({ ...f, at: sp(f.at) }))
+  if (plan.scan?.unplacedOpenings) next.scan = { ...plan.scan, unplacedOpenings: plan.scan.unplacedOpenings.map(o => ({ ...o, a: sp(o.a), b: sp(o.b) })) }
   if (plan.source) {
     next.source = {
       ...plan.source,

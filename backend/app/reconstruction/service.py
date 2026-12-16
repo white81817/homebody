@@ -128,6 +128,7 @@ async def _store_outputs(
                 timeout_s=st.blender_timeout_s,
                 max_output_bytes=st.max_asset_bytes,
                 deny_network=st.blender_deny_network,
+                deny_read=[st.data_dir],
             )
             if result.ok and result.glb:
                 blender = "executed"

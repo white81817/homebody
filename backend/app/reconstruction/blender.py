@@ -18,7 +18,11 @@ container/VM without network or secrets, see docs/PRICING.md §ops):
    executed by a host-side driver that then saves .blend and exports GLB.
 4. Hard wall-clock timeout (process group killed), RLIMIT_CPU and
    RLIMIT_FSIZE; output files size-capped.
-5. macOS: ``sandbox-exec`` deny-network profile when ``BLENDER_DENY_NETWORK``.
+5. macOS (``BLENDER_DENY_NETWORK``, default on): ``sandbox-exec`` profile per run
+   (:func:`sandbox_profile`) — no network, writes only to the work directory,
+   no reads of the home directory, repository/``.env``, data directory or
+   other temp files. Seatbelt is deprecated by Apple and not a hardened
+   boundary either; Linux has no equivalent here, hence ``BLENDER_SANDBOX``.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..config import BACKEND_DIR, REPO_DIR
 from ..security.subproc import scrubbed_env, with_limits
 
 log = logging.getLogger(__name__)
@@ -59,7 +64,46 @@ bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
 bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB")
 """
 
-SANDBOX_PROFILE = "(version 1)(allow default)(deny network*)"
+
+def _q(path: str) -> str:
+    return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _sbpl_paths(paths, kind: str = "subpath") -> str:
+    return " ".join(f"({kind} {_q(os.path.realpath(str(p)))})" for p in paths)
+
+
+def _ancestors(paths) -> list[str]:
+    out: set[str] = set()
+    for p in paths:
+        out.update(str(a) for a in Path(os.path.realpath(str(p))).parents)
+    return sorted(out)
+
+
+def sandbox_profile(work: Path, blender_bin: Path, deny_read: list[Path] | None = None) -> str:
+    """macOS Seatbelt profile for one run (rules are last-match-wins).
+
+    No network; no file writes outside the per-run work directory; no reads of
+    the user's home, the repository (``backend/.env``), the data directory,
+    other temporary files (other jobs' uploads) or mounted volumes — except the
+    work directory, the Blender installation and the Python runtime (plus
+    ``stat`` of their parent directories, which path resolution needs).
+    """
+    home = Path.home()
+    broad = [home, REPO_DIR, Path(tempfile.gettempdir()), Path("/Volumes")]
+    blender_root = Path(os.path.realpath(str(blender_bin))).parent
+    allowed = [work, blender_root, Path(sys.prefix), Path(sys.base_prefix)]
+    sensitive = [*(deny_read or []), BACKEND_DIR / ".env", home / ".ssh"]
+    parents = " ".join(f"(literal {_q(a)})" for a in _ancestors(allowed))
+    return (
+        "(version 1)(allow default)(deny network*)"
+        f"(deny file-read* {_sbpl_paths(broad)})"
+        f"(allow file-read-metadata {parents})"
+        f"(allow file-read* {_sbpl_paths(allowed)})"
+        f"(deny file-read* {_sbpl_paths(sensitive)})"
+        f'(deny file-write* (subpath "/"))'
+        f'(allow file-read* file-write* {_sbpl_paths([work])} (subpath "/dev"))'
+    )
 
 
 class ScriptRejected(Exception):
@@ -88,6 +132,7 @@ def run_blender(
     timeout_s: float,
     max_output_bytes: int,
     deny_network: bool = True,
+    deny_read: list[Path] | None = None,
 ) -> BlenderResult:
     try:
         screen_script(source)
@@ -95,7 +140,7 @@ def run_blender(
         log.warning("blender script rejected: %s", e)
         return BlenderResult(ok=False, error="script_rejected")
     with tempfile.TemporaryDirectory(prefix="hb-blender-") as tmp:
-        work = Path(tmp)
+        work = Path(os.path.realpath(tmp))
         (work / "model_script.py").write_text(source, encoding="utf-8")
         (work / "driver.py").write_text(DRIVER, encoding="utf-8")
         glb, blend = work / "out.glb", work / "out.blend"
@@ -115,7 +160,8 @@ def run_blender(
         ]
         cmd = with_limits(cmd, int(timeout_s) + 5, max_output_bytes, "blender")
         if deny_network and sys.platform == "darwin" and Path("/usr/bin/sandbox-exec").exists():
-            cmd = ["/usr/bin/sandbox-exec", "-p", SANDBOX_PROFILE, *cmd]
+            profile = sandbox_profile(work, blender_bin, deny_read)
+            cmd = ["/usr/bin/sandbox-exec", "-p", profile, *cmd]
         env = scrubbed_env(tmp)
         proc = subprocess.Popen(
             cmd,

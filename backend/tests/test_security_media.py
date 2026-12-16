@@ -26,7 +26,16 @@ HAS_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is n
 def assert_clean(data: bytes) -> None:
     for s in SECRETS:
         assert s not in data, s
-    for marker in (b"Exif\0\0", b"eXIf", b"iCCP", b"tEXt", b"zTXt", b"iTXt", b"ICC_PROFILE", b"http://ns.adobe"):
+    for marker in (
+        b"Exif\0\0",
+        b"eXIf",
+        b"iCCP",
+        b"tEXt",
+        b"zTXt",
+        b"iTXt",
+        b"ICC_PROFILE",
+        b"http://ns.adobe",
+    ):
         assert marker not in data, marker
     with Image.open(io.BytesIO(data)) as im:
         assert not im.getexif()
@@ -136,7 +145,13 @@ def test_video_metadata_and_side_streams_are_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(media.subprocess, "run", spy)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-must-not-reach-ffmpeg")
     frames, duration = media.video_frames(
-        data, ffmpeg_bin="ffmpeg", ffprobe_bin="ffprobe", max_seconds=60, count=4, max_pixels=10**7, max_edge=640
+        data,
+        ffmpeg_bin="ffmpeg",
+        ffprobe_bin="ffprobe",
+        max_seconds=60,
+        count=4,
+        max_pixels=10**7,
+        max_edge=640,
     )
     assert len(frames) == 4 and 1.5 < duration < 2.5
     for f in frames:

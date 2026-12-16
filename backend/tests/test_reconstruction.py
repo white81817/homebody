@@ -77,6 +77,8 @@ class ScriptedProvider:
 def fake_blender(tmp_path: Path) -> Path:
     """A stand-in 'blender' that copies box.glb (or fails / hangs on markers in the script)."""
     path = tmp_path / "fake-blender"
+    # Beside the binary: the macOS sandbox profile denies reads of the repository.
+    (tmp_path / "box.glb").write_bytes(BOX_GLB)
     path.write_text(
         f"""#!{sys.executable}
 import sys, shutil, time
@@ -87,7 +89,7 @@ if "HB_FAIL" in src:
     sys.exit(3)
 if "HB_HANG" in src:
     time.sleep(30)
-shutil.copy({str(FIXTURES / "box.glb")!r}, glb)
+shutil.copy({str(tmp_path / "box.glb")!r}, glb)
 open(blend, "wb").write(b"BLENDER-v402")
 """
     )

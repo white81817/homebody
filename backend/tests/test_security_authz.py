@@ -181,7 +181,10 @@ def test_signed_links_are_scoped_and_short_lived(world):
     assert r.content == c.get(f"/api/projects/{a['id']}/image", headers=a["h"]).content
     assert "no-store" in r.headers["cache-control"]
     glb = link(c, a["id"], a["h"], a["asset"])
-    assert c.get(glb["url"]).content == c.get(f"/api/projects/{a['id']}/assets/{a['asset']}", headers=a["h"]).content
+    assert (
+        c.get(glb["url"]).content
+        == c.get(f"/api/projects/{a['id']}/assets/{a['asset']}", headers=a["h"]).content
+    )
 
     path, query = img["url"].split("?")
     exp, sig = (kv.split("=", 1)[1] for kv in query.split("&"))
@@ -208,7 +211,9 @@ def test_signed_link_expires(tmp_path):
         upload(c, pid, h)
         image_id = c.get(f"/api/projects/{pid}", headers=h).json()["image"]["id"]
         row = c.app.state.db.get_project(pid)
-        sig, exp = c.app.state.keys.sign(pid, f"{image_id}\0{row['edit_token_hash']}", 10, now=time.time() - 60)
+        sig, exp = c.app.state.keys.sign(
+            pid, f"{image_id}\0{row['edit_token_hash']}", 10, now=time.time() - 60
+        )
         assert c.get(f"/api/files/{pid}/{image_id}?exp={exp}&sig={sig}").status_code == 403
         sig, exp = c.app.state.keys.sign(pid, f"{image_id}\0{row['edit_token_hash']}", 10)
         assert c.get(f"/api/files/{pid}/{image_id}?exp={exp}&sig={sig}").status_code == 200

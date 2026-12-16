@@ -74,8 +74,8 @@ def create_app(
 
     @app.middleware("http")
     async def limit_json_body(request: Request, call_next):
-        # Image uploads stream with their own cap; everything else is small JSON.
-        if not request.url.path.endswith("/image"):
+        # Image and scan uploads stream with their own cap; everything else is small JSON.
+        if not request.url.path.endswith(("/image", "/scan")):
             declared = request.headers.get("content-length")
             if declared and declared.isdigit() and int(declared) > settings.max_plan_bytes:
                 return errors.error_response(request, 413, "BODY_TOO_LARGE", "資料過大。")

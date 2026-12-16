@@ -35,27 +35,35 @@ class BodyLimitMiddleware:
                 return await self.app(scope, receive, send)  # handler answers with its own 413 code
             return await _reject(send)
         seen = 0
-        started = False
+        exceeded = started = replaced = False
 
         async def limited_receive():
-            nonlocal seen
+            nonlocal seen, exceeded
             message = await receive()
             if message["type"] == "http.request":
                 seen += len(message.get("body", b""))
                 if seen > limit:
+                    exceeded = True
                     raise BodyTooLarge()
             return message
 
-        async def tracking_send(message):
-            nonlocal started
+        async def guarded_send(message):
+            # FastAPI turns an exception raised while reading the body into its own 400: once the
+            # cap was hit, whatever the app answers is replaced by the 413 envelope.
+            nonlocal started, replaced
+            if replaced:
+                return
             if message["type"] == "http.response.start":
+                if exceeded:
+                    replaced = True
+                    return await _reject(send)
                 started = True
             await send(message)
 
         try:
-            await self.app(scope, limited_receive, tracking_send)
+            await self.app(scope, limited_receive, guarded_send)
         except BodyTooLarge:
-            if not started:
+            if not started and not replaced:
                 await _reject(send)
 
 

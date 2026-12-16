@@ -49,7 +49,7 @@ class RawOpening(_M):
     """Door only: the jamb the leaf is hinged on."""
     swing_toward: XY | None = None
     """Door only: any point inside the room the leaf swings into."""
-    label: Annotated[str, Field(max_length=40)] | None = None
+    label: Annotated[SafeText(40), Field(max_length=40)] | None = None
 
 
 class RawRoom(_M):

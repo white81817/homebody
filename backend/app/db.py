@@ -13,6 +13,7 @@ Tables
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -185,6 +186,7 @@ class Database:
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
         c.execute("PRAGMA busy_timeout=10000")
+        c.execute("PRAGMA secure_delete=ON")  # deleted plans/room names are zeroed, not left in free pages
         try:
             yield c
         finally:
@@ -269,6 +271,9 @@ class Database:
             c.execute("DELETE FROM assets WHERE project_id = ?", (pid,))
             c.execute("DELETE FROM jobs WHERE project_id = ?", (pid,))
             c.execute("COMMIT")
+            # Old page images of the deleted rows also live in the WAL until a checkpoint.
+            with contextlib.suppress(sqlite3.Error):
+                c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return cur.rowcount == 1
 
     # --- extraction cache --------------------------------------------------

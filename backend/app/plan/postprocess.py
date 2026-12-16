@@ -10,9 +10,10 @@ from __future__ import annotations
 import itertools
 import math
 import statistics
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..vision.raw import RawExtraction
+from ..vision.raw import RawExtraction, RawRoom
 from . import schema as s
 from .geometry import P, cross, dot, point_in_polygon, signed_area, sub, unit
 from .rectify import FinalWall, WorkWall, rectify
@@ -57,7 +58,7 @@ def _side_of(wall: FinalWall, p: P) -> str:
     return "left" if cross(d, sub(p, wall.a)) < 0 else "right"
 
 
-def _host_opening(walls: list[FinalWall], ja: P, jb: P) -> tuple[FinalWall, float, float] | None:
+def host_opening(walls: list[FinalWall], ja: P, jb: P) -> tuple[FinalWall, int, int] | None:
     """Both jambs onto the same finite wall. Returns (wall, t_lo, t_hi)."""
     od = sub(jb, ja)
     if math.hypot(*od) < 1:
@@ -84,80 +85,22 @@ def _host_opening(walls: list[FinalWall], ja: P, jb: P) -> tuple[FinalWall, floa
             best = (score, w, max(0.0, lo), min(wl, hi))
     if best is None:
         return None
-    return best[1], best[2], best[3]
+    _, wall, lo, hi = best
+    offset = _round10(lo)
+    end = min(_round10(hi), math.floor(math.dist(wall.a, wall.b)))
+    return (wall, offset, end) if end > offset else None
 
 
-def postprocess(
-    raw: RawExtraction,
-    *,
-    image_width: int,
-    image_height: int,
-    image_id: str,
-    image_sha256: str,
-    provider: str,
-    model: str,
-    prompt_version: str,
-    plan_id: str,
-    name: str,
-    created_at: str,
-    now: str,
-    defaults: s.Defaults | None = None,
-    calibration: Calibration | None = None,
-    units: str | None = None,
-    origin_px: tuple[float, float] | None = None,
-) -> PostprocessResult:
-    defaults = defaults or s.Defaults()
-    warnings: list[s.PlanWarning] = []
+Warn = Callable[..., None]
 
-    def warn(code: str, message: str, refs: list[str] | None = None) -> None:
-        warnings.append(s.PlanWarning(code=code, message=message, refs=refs or []))
 
-    # ---- origin & scale ---------------------------------------------------
-    wall_pts = [p for w in raw.walls for p in (w.a.t(), w.b.t())]
-    if origin_px is None:
-        if wall_pts:
-            origin_px = (min(p[0] for p in wall_pts), min(p[1] for p in wall_pts))
-        else:
-            origin_px = (0.0, 0.0)
-        origin_px = (round(origin_px[0], 2), round(origin_px[1], 2))
-    if wall_pts:
-        extent_px = max(
-            max(p[0] for p in wall_pts) - min(p[0] for p in wall_pts),
-            max(p[1] for p in wall_pts) - min(p[1] for p in wall_pts),
-        )
-    else:
-        extent_px = float(max(image_width, image_height))
-    ext = [w.thickness_px for w in raw.walls if w.kind == "exterior"] or [w.thickness_px for w in raw.walls]
-    hint = units or (raw.units_hint if raw.units_hint != "unknown" else None)
-    sc = estimate_scale(
-        [(d.text, d.a.t(), d.b.t()) for d in raw.dimensions],
-        plan_extent_px=extent_px,
-        units_hint=hint,
-        exterior_thickness_px=statistics.median(ext) if ext else None,
-        calibration=(calibration.a, calibration.b, calibration.length_mm) if calibration else None,
-    )
-    for code, msg in sc.warnings:
-        warn(code, msg)
-    k = sc.mm_per_px
-    ox, oy = origin_px
+def mm_pt(p: P) -> s.Pt:
+    return s.Pt(x=round(p[0]), y=round(p[1]))
 
-    def mm(p: tuple[float, float]) -> P:
-        return ((p[0] - ox) * k, (p[1] - oy) * k)
 
-    def mm_pt(p: P) -> s.Pt:
-        return s.Pt(x=round(p[0]), y=round(p[1]))
-
-    # ---- walls ------------------------------------------------------------
-    openings_mm = [(mm(o.a.t()), mm(o.b.t())) for o in raw.openings]
-    work = [
-        WorkWall(
-            a=mm(w.a.t()),
-            b=mm(w.b.t()),
-            t=max(50.0, min(600.0, w.thickness_px * k)),
-            kind=w.kind,
-        )
-        for w in raw.walls
-    ]
+def build_walls(
+    work: list[WorkWall], openings_mm: list[tuple[P, P]], warn: Warn
+) -> tuple[list[FinalWall], list[s.Wall]]:
     rect = rectify(work, openings_mm)
     if rect.short_dropped:
         warn("WALL_TOO_SHORT", f"已忽略 {rect.short_dropped} 段過短（< 100 mm）的牆。")
@@ -177,71 +120,20 @@ def postprocess(
         )
         for w in rect.walls
     ]
-    wall_index = {w.id: i for i, w in enumerate(rect.walls)}
+    return rect.walls, walls
 
-    # ---- openings ---------------------------------------------------------
-    placed: list[tuple[int, int, s.Opening]] = []
-    unplaced: list[s.UnplacedOpening] = []
-    for ro, (ja, jb) in zip(raw.openings, openings_mm, strict=True):
-        hosted = _host_opening(rect.walls, ja, jb)
-        if hosted is None:
-            unplaced.append(
-                s.UnplacedOpening(
-                    type=ro.type,
-                    a_px=s.PxPoint(x=ro.a.x, y=ro.a.y),
-                    b_px=s.PxPoint(x=ro.b.x, y=ro.b.y),
-                    label=ro.label,
-                )
-            )
-            continue
-        wall, lo, hi = hosted
-        offset = _round10(lo)
-        end = _round10(hi)
-        wl = math.dist(wall.a, wall.b)
-        end = min(end, math.floor(wl))
-        if end - offset <= 0:
-            unplaced.append(
-                s.UnplacedOpening(
-                    type=ro.type,
-                    a_px=s.PxPoint(x=ro.a.x, y=ro.a.y),
-                    b_px=s.PxPoint(x=ro.b.x, y=ro.b.y),
-                    label=ro.label,
-                )
-            )
-            continue
-        height, sill = _opening_defaults(ro.type, ro.label, defaults)
-        swing = None
-        if ro.type == "door" and ro.hinge_at is not None and ro.swing_toward is not None:
-            du = unit(sub(wall.b, wall.a))
-            th = dot(sub(mm(ro.hinge_at.t()), wall.a), du)
-            hinge = "a" if abs(th - offset) <= abs(th - end) else "b"
-            swing = s.Swing(hinge=hinge, side=_side_of(wall, mm(ro.swing_toward.t())))
-        placed.append(
-            (
-                wall_index[wall.id],
-                offset,
-                s.Opening(
-                    id="tmp",
-                    wall_id=wall.id,
-                    type=ro.type,
-                    offset=offset,
-                    width=end - offset,
-                    height=height,
-                    sill=sill,
-                    swing=swing,
-                    label=ro.label,
-                    assumed=["height", "sill"],
-                ),
-            )
-        )
+
+def finish_openings(
+    placed: list[tuple[int, int, s.Opening]], unplaced_count: int, warn: Warn
+) -> list[s.Opening]:
     placed.sort(key=lambda t: (t[0], t[1]))
     openings: list[s.Opening] = []
     for i, (_, _, o) in enumerate(placed):
         openings.append(o.model_copy(update={"id": f"o{i + 1}"}))
-    if unplaced:
+    if unplaced_count:
         warn(
             "OPENING_UNATTACHED",
-            f"有 {len(unplaced)} 個門窗無法對應到牆上，請手動指定所在的牆。",
+            f"有 {unplaced_count} 個門窗無法對應到牆上，請手動指定所在的牆。",
         )
     by_wall: dict[str, list[s.Opening]] = {}
     for o in openings:
@@ -252,15 +144,17 @@ def postprocess(
             if nxt.offset < prev.offset + prev.width:
                 warn("OPENING_OVERLAP", f"牆 {wid} 上的門窗互相重疊。", [prev.id, nxt.id])
 
-    # ---- rooms ------------------------------------------------------------
-    faces = find_faces([GraphWall(id=w.id, a=w.a, b=w.b, thickness=w.thickness) for w in rect.walls])
+    return openings
+
+
+def derive_rooms(final: list[FinalWall], labels: list[tuple[RawRoom, P]], warn: Warn) -> list[s.Room]:
+    faces = find_faces([GraphWall(id=w.id, a=w.a, b=w.b, thickness=w.thickness) for w in final])
     if faces.dangling_wall_ids:
         warn(
             "DANGLING_WALL",
             "部分牆段沒有圍成封閉空間（未計入房間），請確認是否有缺口。",
             faces.dangling_wall_ids[:50],
         )
-    labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
     used_labels: set[int] = set()
     room_drafts = []
     for f in faces.faces:
@@ -330,6 +224,127 @@ def postprocess(
         )
     if not rooms:
         warn("NO_ROOMS", "未能找到任何封閉的房間，請檢查牆是否相連。")
+
+    return rooms
+
+
+def postprocess(
+    raw: RawExtraction,
+    *,
+    image_width: int,
+    image_height: int,
+    image_id: str,
+    image_sha256: str,
+    provider: str,
+    model: str,
+    prompt_version: str,
+    plan_id: str,
+    name: str,
+    created_at: str,
+    now: str,
+    defaults: s.Defaults | None = None,
+    calibration: Calibration | None = None,
+    units: str | None = None,
+    origin_px: tuple[float, float] | None = None,
+) -> PostprocessResult:
+    defaults = defaults or s.Defaults()
+    warnings: list[s.PlanWarning] = []
+
+    def warn(code: str, message: str, refs: list[str] | None = None) -> None:
+        warnings.append(s.PlanWarning(code=code, message=message, refs=refs or []))
+
+    # ---- origin & scale ---------------------------------------------------
+    wall_pts = [p for w in raw.walls for p in (w.a.t(), w.b.t())]
+    if origin_px is None:
+        if wall_pts:
+            origin_px = (min(p[0] for p in wall_pts), min(p[1] for p in wall_pts))
+        else:
+            origin_px = (0.0, 0.0)
+        origin_px = (round(origin_px[0], 2), round(origin_px[1], 2))
+    if wall_pts:
+        extent_px = max(
+            max(p[0] for p in wall_pts) - min(p[0] for p in wall_pts),
+            max(p[1] for p in wall_pts) - min(p[1] for p in wall_pts),
+        )
+    else:
+        extent_px = float(max(image_width, image_height))
+    ext = [w.thickness_px for w in raw.walls if w.kind == "exterior"] or [w.thickness_px for w in raw.walls]
+    hint = units or (raw.units_hint if raw.units_hint != "unknown" else None)
+    sc = estimate_scale(
+        [(d.text, d.a.t(), d.b.t()) for d in raw.dimensions],
+        plan_extent_px=extent_px,
+        units_hint=hint,
+        exterior_thickness_px=statistics.median(ext) if ext else None,
+        calibration=(calibration.a, calibration.b, calibration.length_mm) if calibration else None,
+    )
+    for code, msg in sc.warnings:
+        warn(code, msg)
+    k = sc.mm_per_px
+    ox, oy = origin_px
+
+    def mm(p: tuple[float, float]) -> P:
+        return ((p[0] - ox) * k, (p[1] - oy) * k)
+
+    # ---- walls ------------------------------------------------------------
+    openings_mm = [(mm(o.a.t()), mm(o.b.t())) for o in raw.openings]
+    work = [
+        WorkWall(
+            a=mm(w.a.t()),
+            b=mm(w.b.t()),
+            t=max(50.0, min(600.0, w.thickness_px * k)),
+            kind=w.kind,
+        )
+        for w in raw.walls
+    ]
+    final, walls = build_walls(work, openings_mm, warn)
+    wall_index = {w.id: i for i, w in enumerate(final)}
+
+    # ---- openings ---------------------------------------------------------
+    placed: list[tuple[int, int, s.Opening]] = []
+    unplaced: list[s.UnplacedOpening] = []
+    for ro, (ja, jb) in zip(raw.openings, openings_mm, strict=True):
+        hosted = host_opening(final, ja, jb)
+        if hosted is None:
+            unplaced.append(
+                s.UnplacedOpening(
+                    type=ro.type,
+                    a_px=s.PxPoint(x=ro.a.x, y=ro.a.y),
+                    b_px=s.PxPoint(x=ro.b.x, y=ro.b.y),
+                    label=ro.label,
+                )
+            )
+            continue
+        wall, offset, end = hosted
+        height, sill = _opening_defaults(ro.type, ro.label, defaults)
+        swing = None
+        if ro.type == "door" and ro.hinge_at is not None and ro.swing_toward is not None:
+            du = unit(sub(wall.b, wall.a))
+            th = dot(sub(mm(ro.hinge_at.t()), wall.a), du)
+            hinge = "a" if abs(th - offset) <= abs(th - end) else "b"
+            swing = s.Swing(hinge=hinge, side=_side_of(wall, mm(ro.swing_toward.t())))
+        placed.append(
+            (
+                wall_index[wall.id],
+                offset,
+                s.Opening(
+                    id="tmp",
+                    wall_id=wall.id,
+                    type=ro.type,
+                    offset=offset,
+                    width=end - offset,
+                    height=height,
+                    sill=sill,
+                    swing=swing,
+                    label=ro.label,
+                    assumed=["height", "sill"],
+                ),
+            )
+        )
+    openings = finish_openings(placed, len(unplaced), warn)
+
+    # ---- rooms ------------------------------------------------------------
+    labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
+    rooms = derive_rooms(final, labels, warn)
 
     # ---- columns & annotations -------------------------------------------
     columns = [

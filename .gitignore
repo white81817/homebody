@@ -45,6 +45,7 @@ renders/
 # ...and the docs screenshots / synthetic model-test renders
 !docs/screenshots/*.png
 !docs/astra-test/*.png
+!docs/astra-test/photo/preview.png
 
 # Claude Code
 .claude/

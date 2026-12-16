@@ -11,6 +11,7 @@ import type { PlanV1 } from './lib/plan/types.gen'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 
   history.replaceState(null, '', '/')
 })
@@ -28,8 +29,7 @@ class MapStorage {
     this.data.delete(key)
   }
 }
-function connect() {
-  const base = Number(process.env.HOMEBODY_TEST_PORT)
+function connect(base = Number(process.env.HOMEBODY_TEST_PORT)) {
   // jsdom signals and Node fetch use different branded Web IDL objects.
   vi.stubGlobal(
     'Request',
@@ -56,14 +56,28 @@ function connect() {
       return new Response('image')
     }
     if (base) return nativeFetch('http://127.0.0.1:' + base + path, { ...opts, signal: undefined })
+    if (path.endsWith('/jobs')) return Response.json([])
     if (path === '/api/config')
-      return Response.json({ provider: 'mock', extractionEnabled: true, limits: { maxUploadBytes: 1e6 } })
+      return Response.json({
+        provider: 'mock',
+        reconstruction: {
+          enabled: true,
+          provider: 'mock',
+          videoSupported: false,
+          maxImages: 12,
+          maxUploadBytes: 1e7,
+        },
+        extractionEnabled: true,
+        limits: { maxUploadBytes: 1e6 },
+      })
     if (path === '/api/projects') return Response.json({ id: saved.id, editToken: 'demo', version })
     if (path.endsWith('/image')) return opts.method === 'PUT' ? Response.json({}) : new Response('image')
     if (path.endsWith('/extract')) return Response.json({ plan: original, issues: [] })
     if (path.startsWith('/api/catalog'))
       return Response.json({
-        items: [{ id: 'shelf', nameOriginal: 'KALLAX', widthMm: 770, heightMm: 770, depthMm: 390, price: 500 }],
+        items: [
+          { id: 'shelf', nameOriginal: 'KALLAX', widthMm: 770, heightMm: 770, depthMm: 390, price: 500 },
+        ],
         total: 1,
       })
     if (opts.method === 'PUT') {
@@ -76,6 +90,7 @@ function connect() {
   })
   URL.createObjectURL = () => 'blob:test'
   URL.revokeObjectURL = () => {}
+  return original
 }
 
 it('creates a mock project, edits a room, places furniture and reads the saved result back', async () => {
@@ -85,7 +100,7 @@ it('creates a mock project, edits a room, places furniture and reads the saved r
   const { container } = render(<Homebody />)
   const button = (name: string) => screen.findByRole('button', { name })
   await user.click(await button('體驗範例'))
-  await user.click(await button('使用範例平面圖'))
+  await user.click(await button('使用範例平面圖 · 0 點'))
   await button('已儲存')
   await waitFor(() => expect(container.querySelector('image')?.getAttribute('href')).toBe('blob:test'))
   const id = location.pathname.split('/')[2]
@@ -157,5 +172,52 @@ it('creates a mock project, edits a room, places furniture and reads the saved r
   expect(sheet.querySelector('.keyplan')).toBeTruthy()
   await user.click(screen.getByRole('checkbox'))
   expect(container.querySelectorAll('.paper img').length).toBeGreaterThanOrEqual(28)
+  await api.remove(id)
+}, 10000)
+
+it('opens a completed photo draft in the editor, persists its provenance and exposes elevations', async () => {
+  const original = connect(0)
+  const user = userEvent.setup()
+  const { container } = render(<Homebody />)
+  await user.click(await screen.findByRole('link', { name: /用照片.*建立 3D/ }))
+  await user.type(await screen.findByLabelText('專案名稱'), '我的租屋處')
+  await user.click(screen.getByRole('button', { name: '建立專案' }))
+  await screen.findByRole('heading', { name: /用照片.*建立 3D/ })
+  const id = location.pathname.split('/')[2]
+  const job = { kind: 'photos_3d' as const, id: 'job1', createdAt: '', updatedAt: '', statusUrl: '' }
+  const plan: PlanV1 = {
+    ...original,
+    id,
+    source: null,
+    extraction: null,
+    scan: { format: 'photos', approximate: true, warnings: [{ code: 'DEMO_RESULT', message: '示範' }] },
+    reconstruction: {
+      jobId: job.id,
+      input: 'photos',
+      provider: 'mock',
+      model: 'mock',
+      at: new Date().toISOString(),
+      frameCount: 2,
+      confidence: 0.62,
+      estimatedErrorMm: 150,
+      blender: 'stored',
+    },
+  }
+  const submit = vi.spyOn(api, 'reconstruct').mockResolvedValue({ ...job, status: 'queued' })
+  vi.spyOn(api, 'job').mockResolvedValue({ ...job, status: 'succeeded', result: { plan } })
+  const files = [
+    new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
+    new File(['b'], 'b.jpg', { type: 'image/jpeg' }),
+  ]
+  await user.upload(container.querySelector<HTMLInputElement>('input[type=file]')!, files)
+  await user.click(await screen.findByRole('button', { name: '開始重建 · 0 點' }))
+  await screen.findByText(/排入佇列/)
+  expect(submit).toHaveBeenCalledWith(id, files, '', undefined)
+  await screen.findByText(/DEMO_RESULT/, {}, { timeout: 3000 })
+  await screen.findByRole('button', { name: '已儲存' })
+  expect((await api.project(id)).plan.reconstruction?.frameCount).toBe(2)
+  expect(location.pathname).toMatch(/\/edit$/)
+  await user.click(screen.getByText('立面圖'))
+  await screen.findByRole('img', { name: /立面 A/ })
   await api.remove(id)
 }, 10000)

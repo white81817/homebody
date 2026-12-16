@@ -11,6 +11,7 @@ import {
   Hand,
   TriangleAlert,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { api, message } from './lib/api'
 import { pt, wallLength, openingJambs, roomAnchor, deriveRooms } from './lib/plan/derive'
 import { type P, sub, add, dist, closestOnSegment, signedArea } from './lib/plan/geom'
@@ -550,6 +551,22 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
           <Catalog place={place} drag={(c) => (item.current = c)} />
         ) : (
           <>
+            {plan.reconstruction && (
+              <section>
+                <h3>{plan.reconstruction.input === 'video' ? '影片' : '照片'}重建草稿</h3>
+                {imported.some((w) => w.code === 'DEMO_RESULT') && (
+                  <strong className="demo-badge">示範結果 · DEMO_RESULT</strong>
+                )}
+                <p>
+                  模型自評信心 {Math.round(plan.reconstruction.confidence * 100)}%
+                  {plan.reconstruction.estimatedErrorMm != null && (
+                    <> · 預估誤差約 {plan.reconstruction.estimatedErrorMm} mm</>
+                  )}
+                  <br />請先核對現場尺寸，再調整牆面與門窗。
+                </p>
+                <Link className="primary" to={'/p/' + id + '/3d'}>查看 3D 重建結果</Link>
+              </section>
+            )}
             {source && (
               <section>
                 <small>

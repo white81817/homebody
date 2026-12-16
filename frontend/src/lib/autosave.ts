@@ -14,6 +14,9 @@ export class Autosave {
     private version: number,
     private notify: (state: SaveState) => void,
   ) {}
+  get savedVersion() {
+    return this.version
+  }
   get dirty() {
     return !!this.pending || this.busy
   }

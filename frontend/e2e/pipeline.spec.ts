@@ -77,7 +77,7 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   await shot(page, 'upload')
 
   // Extraction with the mock provider
-  await page.getByRole('button', { name: '使用範例平面圖' }).click()
+  await page.getByRole('button', { name: '使用範例平面圖 · 0 點' }).click()
   await expect(page).toHaveURL(/\/edit$/)
   await expect(page.locator('.plan image')).toHaveAttribute('href', /^blob:/)
   await saved(page)
@@ -85,7 +85,8 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   expect(await walls.count()).toBeGreaterThan(8)
   const rooms = page.locator('.plan polygon[data-id]')
   expect(await rooms.count()).toBeGreaterThanOrEqual(4)
-  for (const name of ['主臥室', '客廳']) await expect(page.locator('.plan text', { hasText: name })).toBeVisible()
+  for (const name of ['主臥室', '客廳'])
+    await expect(page.locator('.plan text', { hasText: name })).toBeVisible()
   await expect(page.locator('footer')).toContainText(/\d+ 個空間 · \d+ 面牆 · \d+ 個門窗/)
   const extracted = await serverPlan(page)
   expect(extracted.rooms.length).toBe(await rooms.count())
@@ -124,7 +125,9 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   const select = page.getByLabel('選擇空間')
   await select.selectOption(room.id)
   await expect(page.locator('.paper img.current')).toHaveAttribute('alt', '我的臥室 立面 A')
-  const width = Number((await page.locator('aside p', { hasText: '淨寬' }).textContent())!.match(/淨寬 (\d+)/)![1])
+  const width = Number(
+    (await page.locator('aside p', { hasText: '淨寬' }).textContent())!.match(/淨寬 (\d+)/)![1],
+  )
   expect(width).toBeGreaterThan(1000)
   const svg = await currentSvg(page)
   expect(svg).toMatch(/^<svg|^<\?xml/)
@@ -165,7 +168,9 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
     widthMm: number
     depthMm: number
   }
-  const pick: Item = catalog.items.reduce((a: Item, b: Item) => (b.widthMm * b.depthMm > a.widthMm * a.depthMm ? b : a))
+  const pick: Item = catalog.items.reduce((a: Item, b: Item) =>
+    b.widthMm * b.depthMm > a.widthMm * a.depthMm ? b : a,
+  )
   await page
     .getByTitle('放入 ' + pick.nameOriginal, { exact: true })
     .first()
@@ -256,11 +261,106 @@ test('footer stays at the bottom when 3D is blocked by plan issues', async ({ pa
   await page.goto('/new')
   await page.getByLabel('專案名稱').fill('Blocked')
   await page.getByRole('button', { name: '建立專案' }).click()
-  await page.locator('input[type=file]').setInputFiles(path.join(here, '../../docs/astra-test/astra_model.glb'))
+  await page
+    .locator('input[type=file]')
+    .setInputFiles(path.join(here, '../../docs/astra-test/astra_model.glb'))
   await page.getByRole('button', { name: '匯入檔案' }).click()
   await expect(page.locator('footer')).toContainText('概略掃描')
   await nav(page, '3D 空間')
   await expect(page.getByRole('heading', { name: '請先完成校正' })).toBeVisible()
   const box = (await page.locator('footer').boundingBox())!
   expect(box.y + box.height).toBeCloseTo(page.viewportSize()!.height, 0)
+})
+
+test('照片重建 → 草稿儲存、AI 模型、可編輯幾何、立面與刪除', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.goto('/')
+  await page.getByRole('link', { name: /用照片.*建立 3D/ }).click()
+  await page.getByLabel('專案名稱').fill('租屋處・臥室')
+  await click(page, '建立專案')
+  const picker = page.locator('input[type=file]')
+  await picker.setInputFiles(
+    [1, 3].map((i) => path.join(here, '../../docs/astra-test/photo/photo_' + i + '.jpg')),
+  )
+  await page.getByLabel(/已知尺寸/).fill('房門高度約 2100 mm')
+  await expect(page.locator('.photos img')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: '開始重建 · 0 點' })).toBeEnabled()
+  await shot(page, 'recon-upload')
+  await click(page, '開始重建 · 0 點')
+  await expect(page.getByRole('status')).toContainText(/排入佇列|正在建立/)
+  await expect(page).toHaveURL(/\/edit$/)
+  await saved(page)
+  expect((await serverPlan(page)).reconstruction).toMatchObject({
+    input: 'photos',
+    frameCount: 2,
+    provider: 'mock',
+  })
+  await expect(page.locator('.plan [data-kind=wall]')).toHaveCount(4)
+  await nav(page, '3D 空間')
+  await expect(page.locator('.asset-viewer canvas')).toBeVisible()
+  await expect(page.locator('.model-panel')).toContainText('DEMO_RESULT')
+  await expect(page.locator('.model-panel')).toContainText('150 mm')
+  await page.waitForTimeout(1000)
+  await shot(page, 'recon-result-3d')
+  await click(page, '可編輯幾何')
+  await waitForCanvas(page)
+  await expect(page.getByRole('button', { name: '漫遊' })).toBeEnabled()
+  await click(page, 'AI 3D 模型')
+  await expect(page.locator('.asset-viewer canvas')).toBeVisible()
+  await nav(page, '立面圖')
+  await expect(page.locator('.paper img.current')).toBeVisible()
+  await nav(page, '平面校正')
+  await click(page, '家具')
+  await page.locator('aside article button').first().click()
+  await expect(page.locator('.plan [data-kind=item]')).toHaveCount(1)
+  await saved(page)
+  await page.locator('header .brand').click()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: /刪除專案/ }).click()
+  await expect(page.locator('.projects')).not.toContainText('租屋處・臥室')
+  expect(errors).toEqual([])
+})
+
+test('高品質 3D 模型 → 改變牆高後重新比對', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.goto('/')
+  await click(page, '體驗範例')
+  await click(page, '使用範例平面圖 · 0 點')
+  await saved(page)
+  await nav(page, '3D 空間')
+  await click(page, 'AI 高品質 3D 模型 · 0 點')
+  await expect(page.getByRole('status')).toContainText(/排入佇列|正在建立/)
+  await expect(page.getByText('尺寸皆在容許誤差內')).toBeVisible()
+  await expect(page.locator('.model-panel')).toContainText('未產生 GLB')
+  await nav(page, '平面校正')
+  const point = await page
+    .locator('.plan line[data-kind=wall]')
+    .first()
+    .evaluate((el) => {
+      const line = el as SVGLineElement
+      const p = line.getPointAtLength(line.getTotalLength() * 0.1).matrixTransform(line.getScreenCTM()!)
+      return { x: p.x, y: p.y }
+    })
+  await page.mouse.click(point.x, point.y)
+  await page.getByLabel('牆高').fill('3700')
+  await page.getByLabel('牆高').press('Enter')
+  await saved(page)
+  await nav(page, '3D 空間')
+  await page.getByRole('button', { name: /重新比對/ }).click()
+  await expect(page.locator('.difference')).toContainText('3700 mm')
+  await waitForCanvas(page)
+  await shot(page, 'model3d-crosscheck')
+  expect((await serverPlan(page)).walls[0].height).toBe(3700)
+  expect(errors).toEqual([])
+})
+
+test('方案與點數顯示公開價格，試行期間無法付款', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: '方案與點數' }).click()
+  await expect(page).toHaveURL(/\/pricing$/)
+  await expect(page.getByRole('heading', { name: '設計師 Pro' })).toBeVisible()
+  await expect(page.locator('.rates')).toContainText('影片重建')
+  await expect(page.getByRole('button', { name: '前往結帳' })).toHaveCount(6)
+  await expect(page.getByRole('button', { name: '前往結帳' }).first()).toBeDisabled()
+  await shot(page, 'pricing')
 })

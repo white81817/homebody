@@ -13,6 +13,9 @@ import { ArrowRight, Plus, Trash2, UploadCloud, FileImage, Layers, DraftingCompa
 import { api, message, recent } from './lib/api'
 import type { ConfigResponse, ProjectResponse } from './lib/plan/types.gen'
 import sample from '../../backend/fixtures/sample_2r2l.png'
+import Pricing, { Balance, WalletProvider, useCost, useWallet } from './Billing'
+import Capture, { captureLabel } from './Capture'
+import { useJob } from './Jobs'
 import Workspace from './Workspace'
 import Illustration from './Illustration'
 import './index.css'
@@ -25,7 +28,16 @@ function Brand() {
     </Link>
   )
 }
+function PrivacyLink() {
+  return (
+    <Link to="/privacy" target="_blank" rel="noopener">
+      隱私權與個資告知
+    </Link>
+  )
+}
 function Landing({ create, config }: { create: boolean; config: ConfigResponse }) {
+  const { token } = useWallet()
+  const capture = new URLSearchParams(location.search).has('capture')
   const [projects, setProjects] = useState(recent)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -33,8 +45,8 @@ function Landing({ create, config }: { create: boolean; config: ConfigResponse }
   async function start(name: string, code = '', demo = false) {
     setBusy(true)
     try {
-      const { id } = await api.create(name, code)
-      navigate('/p/' + id + '/upload' + (demo ? '?sample=1' : ''))
+      const { id } = await api.create(name, code, token)
+      navigate('/p/' + id + '/upload' + (demo ? '?sample=1' : capture ? '?capture=1' : ''))
     } catch (e) {
       setError(message(e))
       setBusy(false)
@@ -45,10 +57,11 @@ function Landing({ create, config }: { create: boolean; config: ConfigResponse }
       <header>
         <Brand />
         <span className="provider">{config.provider === 'mock' ? '範例辨識模式' : '平面圖辨識'}</span>
+        <Balance />
       </header>
       {create ? (
         <section className="card">
-          <small>01 / 02 建立專案</small>
+          <small>01 / 02 {capture ? captureLabel(config.reconstruction) : '建立專案'}</small>
           <h2>替空間取個名字</h2>
           <form
             onSubmit={(e) => {
@@ -103,6 +116,11 @@ function Landing({ create, config }: { create: boolean; config: ConfigResponse }
                   <Plus />
                   新增專案
                 </Link>
+                {config.reconstruction.enabled && (
+                  <Link className="capture-link" to="/new?capture=1">
+                    {captureLabel(config.reconstruction)}
+                  </Link>
+                )}
                 {config.provider === 'mock' && !config.accessCodeRequired && (
                   <button disabled={busy} onClick={() => start('兩房兩廳・範例', '', true)}>
                     體驗範例 <ArrowRight />
@@ -126,9 +144,9 @@ function Landing({ create, config }: { create: boolean; config: ConfigResponse }
                   <ArrowRight />
                 </Link>
                 <button
-                  aria-label={'刪除' + p.name}
+                  aria-label={'刪除專案「' + p.name + '」'}
                   onClick={async () => {
-                    if (confirm('永久刪除「' + p.name + '」及原圖？'))
+                    if (confirm('永久刪除「' + p.name + '」、原圖及所有 3D 模型？此操作無法復原。'))
                       try {
                         await api.remove(p.id)
                         setProjects(recent())
@@ -137,7 +155,7 @@ function Landing({ create, config }: { create: boolean; config: ConfigResponse }
                       }
                   }}
                 >
-                  <Trash2 />
+                  <Trash2 /> 刪除專案
                 </button>
               </div>
             ))}
@@ -145,6 +163,9 @@ function Landing({ create, config }: { create: boolean; config: ConfigResponse }
         </>
       )}
       {error && <p role="alert">{error}</p>}
+      <footer>
+        <PrivacyLink />
+      </footer>
     </div>
   )
 }
@@ -157,13 +178,24 @@ function Upload({
   config: ConfigResponse
   done: (data: ProjectResponse, dirty: boolean) => void
 }) {
+  const { token, refresh } = useWallet()
+  const cost = useCost('floorplan_extract')
+  const job = useJob(project.id, false)
+  const [capture, setCapture] = useState(
+    config.reconstruction.enabled && new URLSearchParams(location.search).has('capture'),
+  )
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
   const [file, setFile] = useState<File>()
+  const scan = file && /\.(json|usdz|glb|obj)$/i.test(file.name)
   const [hasImage, setImage] = useState(!!project.image)
   const controller = useRef<AbortController>()
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => () => controller.current?.abort(), [])
+  const draft = job.result?.result?.plan
+  useEffect(() => {
+    if (draft) done({ ...project, plan: draft, issues: job.result?.result?.issues ?? [] }, true)
+  }, [draft, done, job.result, project])
   const demo = new URLSearchParams(location.search).has('sample')
   const limit = config.limits.maxUploadBytes
   async function run(action: 'file' | 'retry' | 'sample') {
@@ -177,7 +209,7 @@ function Upload({
           setError('檔案超過大小限制。')
           return
         }
-        if (/\.(json|usdz|glb|obj)$/i.test(file.name)) {
+        if (scan) {
           setProgress('上傳並解析掃描檔中')
           const result = await api.scan(id, file, version, signal)
           done({ ...project, ...result }, false)
@@ -195,11 +227,12 @@ function Upload({
         setImage(true)
       }
       setProgress('辨識牆面、門窗與空間中')
-      const result = await api.extract(id, {}, signal)
+      const result = await api.extract(id, {}, signal, token)
       done({ ...project, ...result }, true)
     } catch (e) {
       setError(signal.aborted ? '已停止等待，請重新載入確認專案狀態。' : message(e))
     } finally {
+      refresh()
       setProgress('')
     }
   }
@@ -207,67 +240,109 @@ function Upload({
     <div className="home">
       <header>
         <Brand />
+        <Balance />
       </header>
       <section className="card">
         <small>02 / 02 {project.name}</small>
-        <h2>匯入空間資料</h2>
-        <p>請裁切至單戶、單層、正向且牆面垂直相交的平面圖。檔案上限 {Math.floor(limit / 1048576)} MB。</p>
-        <input
-          hidden
-          type="file"
-          ref={picker}
-          accept=".png,.jpg,.jpeg,.webp,.json,.usdz,.obj,.glb"
-          onChange={(e) => setFile(e.target.files?.[0])}
-        />
-        <button
-          className="drop"
-          disabled={!!progress}
-          onClick={() => picker.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault()
-            setFile(e.dataTransfer.files[0])
-          }}
-        >
-          <UploadCloud />
-          {file?.name ?? '拖曳檔案到這裡，或點選檔案'}
-          <span>PNG、JPG、WebP / RoomPlan JSON、USDZ、GLB、OBJ</span>
-        </button>
-        <p>
-          USDZ 需包含 RoomPlan JSON。GLB 和 OBJ
-          僅提供概略牆線，需自行加入門窗。掃描原檔不保留，平面圖與專案資料會存於伺服器。
-        </p>
-        {config.provider === 'mock' && (
-          <p>
-            模擬辨識僅支援
-            <a href={sample} download="sample_2r2l.png">
-              範例平面圖
-            </a>
-            。掃描檔可直接匯入。
-          </p>
-        )}
-        {progress ? (
-          <div role="status">
-            <progress /> {progress}… <button onClick={() => controller.current?.abort()}>取消</button>
-          </div>
-        ) : (
-          <div className="row">
-            <button className={demo && !file ? '' : 'primary'} disabled={!file} onClick={() => run('file')}>
-              匯入檔案
+        {config.reconstruction.enabled && (
+          <div className="row modes">
+            <button
+              className={!capture ? 'active' : ''}
+              disabled={!!progress || job.busy}
+              onClick={() => setCapture(false)}
+            >
+              平面圖或掃描檔
             </button>
-            {config.provider === 'mock' && (
-              <button className={demo && !file ? 'primary' : ''} onClick={() => run('sample')}>
-                使用範例平面圖
-              </button>
-            )}
-            {hasImage && <button onClick={() => run('retry')}>重新辨識</button>}
+            <button
+              className={capture ? 'active' : ''}
+              disabled={!!progress || job.busy}
+              onClick={() => setCapture(true)}
+            >
+              {captureLabel(config.reconstruction)}
+            </button>
           </div>
         )}
-        {error && (
-          <p role="alert">
-            {error} <button onClick={() => location.reload()}>重新載入</button>
-          </p>
+        {capture ? (
+          <Capture id={project.id} config={config.reconstruction} job={job} />
+        ) : (
+          <>
+            <h2>匯入空間資料</h2>
+            {job.status}
+            <p>請裁切至單戶、單層、正向且牆面垂直相交的平面圖。檔案上限 {Math.floor(limit / 1048576)} MB。</p>
+            <input
+              hidden
+              type="file"
+              ref={picker}
+              accept=".png,.jpg,.jpeg,.webp,.json,.usdz,.obj,.glb"
+              onChange={(e) => setFile(e.target.files?.[0])}
+            />
+            <button
+              className="drop"
+              disabled={!!progress}
+              onClick={() => picker.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                setFile(e.dataTransfer.files[0])
+              }}
+            >
+              <UploadCloud />
+              {file?.name ?? '拖曳檔案到這裡，或點選檔案'}
+              <span>PNG、JPG、WebP / RoomPlan JSON、USDZ、GLB、OBJ</span>
+            </button>
+            <p>
+              USDZ 需包含 RoomPlan JSON。GLB 和 OBJ
+              僅提供概略牆線，需自行加入門窗。掃描原檔不保留，平面圖與專案資料會存於伺服器。
+            </p>
+            {config.provider === 'mock' && (
+              <p>
+                模擬辨識僅支援
+                <a href={sample} download="sample_2r2l.png">
+                  範例平面圖
+                </a>
+                。掃描檔可直接匯入。
+              </p>
+            )}
+            {cost.notice}
+            {progress ? (
+              <div role="status">
+                <progress /> {progress}… <button onClick={() => controller.current?.abort()}>取消</button>
+              </div>
+            ) : (
+              <div className="row">
+                <button
+                  className={demo && !file ? '' : 'primary'}
+                  disabled={!file || job.busy || (!scan && cost.blocked)}
+                  onClick={() => run('file')}
+                >
+                  匯入檔案{file && !scan ? cost.label : ''}
+                </button>
+                {config.provider === 'mock' && (
+                  <button
+                    disabled={cost.blocked || job.busy}
+                    className={demo && !file ? 'primary' : ''}
+                    onClick={() => run('sample')}
+                  >
+                    使用範例平面圖{cost.label}
+                  </button>
+                )}
+                {hasImage && (
+                  <button disabled={cost.blocked || job.busy} onClick={() => run('retry')}>
+                    重新辨識{cost.label}
+                  </button>
+                )}
+              </div>
+            )}
+            {error && (
+              <p role="alert">
+                {error} <button onClick={() => location.reload()}>重新載入</button>
+              </p>
+            )}
+          </>
         )}
+        <p>
+          <PrivacyLink />
+        </p>
       </section>
     </div>
   )
@@ -312,8 +387,9 @@ function ProjectSession({ config }: { config: ConfigResponse }) {
         }}
       />
     )
-  if (!['edit', '3d', 'elevations'].includes(view ?? '')) return <Navigate replace to={'/p/' + id + '/edit'} />
-  return <Workspace initial={project} dirty={dirty} view={view!} />
+  if (!['edit', '3d', 'elevations'].includes(view ?? ''))
+    return <Navigate replace to={'/p/' + id + '/edit'} />
+  return <Workspace reconstruction={config.reconstruction} initial={project} dirty={dirty} view={view!} />
 }
 function App() {
   const [config, setConfig] = useState<ConfigResponse>()
@@ -333,12 +409,51 @@ function App() {
       </div>
     )
   return (
-    <Routes>
-      <Route path="/" element={<Landing create={false} config={config} />} />
-      <Route path="/new" element={<Landing create config={config} />} />
-      <Route path="/p/:id/:view" element={<Project config={config} />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <WalletProvider enabled={config.billingEnabled}>
+      <Routes>
+        <Route
+          path="/pricing"
+          element={
+            <div className="home">
+              <header>
+                <Brand />
+                <Balance />
+              </header>
+              <Pricing />
+              <footer>
+                <PrivacyLink />
+              </footer>
+            </div>
+          }
+        />
+        <Route
+          path="/privacy"
+          element={
+            <div className="home">
+              <header>
+                <Brand />
+              </header>
+              <section className="card">
+                <h2>隱私權與個資告知</h2>
+                <p>試行版說明，完整條款待補。請僅上傳有權使用的資料，並事先遮蔽人臉、地址及其他個人資訊。</p>
+                <p>
+                  上傳內容用於建立平面圖及 3D
+                  模型。專案資料、平面圖與模型會儲存於伺服器。可在首頁「我的專案」刪除專案。
+                </p>
+                <p>
+                  專案及點數帳戶的存取權杖儲存在此瀏覽器。清除網站資料會失去存取權，伺服器上的專案仍會保留。
+                </p>
+                <Link to="/">返回首頁</Link>
+              </section>
+            </div>
+          }
+        />
+        <Route path="/" element={<Landing create={false} config={config} />} />
+        <Route path="/new" element={<Landing create config={config} />} />
+        <Route path="/p/:id/:view" element={<Project config={config} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </WalletProvider>
   )
 }
 export function Homebody() {

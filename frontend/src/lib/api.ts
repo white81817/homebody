@@ -1,4 +1,10 @@
 import type {
+  AccountResponse,
+  CreateAccountResponse,
+  CheckoutResponse,
+  CrossCheck,
+  JobResponse,
+  PricingResponse,
   CatalogFacets,
   CatalogPage,
   CatalogItem,
@@ -44,7 +50,7 @@ export function recent() {
 }
 
 type Options = { method?: string; body?: BodyInit; headers?: Record<string, string>; signal?: AbortSignal }
-async function request<T>(path: string, opts: Options = {}, id?: string, image = false): Promise<T> {
+async function request<T>(path: string, opts: Options = {}, id?: string, binary = false): Promise<T> {
   const headers = { ...opts.headers }
   if (id !== undefined) {
     const token = localStorage.getItem('homebody.token.' + id)
@@ -67,22 +73,58 @@ async function request<T>(path: string, opts: Options = {}, id?: string, image =
     )
   }
   if (response.status === 204) return undefined as T
-  return image ? ((await response.blob()) as T) : response.json()
+  return binary ? ((await response.blob()) as T) : response.json()
 }
 const json = (body: unknown, method = 'POST') => ({
   body: JSON.stringify(body),
   method,
   headers: { 'Content-Type': 'application/json' },
 })
+function wallet(token?: string): Record<string, string> {
+  return token ? { 'X-Account-Token': token } : {}
+}
 export const api = {
+  createAccount: () => request<CreateAccountResponse>('/accounts', { method: 'POST' }),
+  account: (token: string) => request<AccountResponse>('/accounts/me', { headers: wallet(token) }),
+  pricing: () => request<PricingResponse>('/billing/pricing'),
+  checkout: (productId: string, token: string) => {
+    const opts = json({ productId })
+    return request<CheckoutResponse>('/billing/checkout', {
+      ...opts,
+      headers: { ...opts.headers, ...wallet(token) },
+    })
+  },
+  reconstruct(id: string, files: File[], notes: string, token?: string) {
+    const body = new FormData()
+    for (const file of files) body.append('files', file)
+    if (notes.trim()) body.append('notes', notes.trim())
+    return request<JobResponse>('/reconstructions', { method: 'POST', body, headers: wallet(token) }, id)
+  },
+  model3d(id: string, token?: string) {
+    const opts = json({ useImage: true })
+    return request<JobResponse>('/model3d', { ...opts, headers: { ...opts.headers, ...wallet(token) } }, id)
+  },
+  jobs: (id: string, signal?: AbortSignal, token?: string) =>
+    request<JobResponse[]>('/jobs', { signal, headers: wallet(token) }, id),
+  job: (id: string, jobId: string, signal?: AbortSignal, token?: string) =>
+    request<JobResponse>('/jobs/' + encodeURIComponent(jobId), { signal, headers: wallet(token) }, id),
+  crosscheck: (id: string, jobId: string, token?: string) =>
+    request<CrossCheck>(
+      '/jobs/' + encodeURIComponent(jobId) + '/crosscheck',
+      { method: 'POST', headers: wallet(token) },
+      id,
+    ),
+  asset: (id: string, assetId: string, signal?: AbortSignal, token?: string) =>
+    request<Blob>('/assets/' + encodeURIComponent(assetId), { signal, headers: wallet(token) }, id, true),
   config: () => request<ConfigResponse>('/config'),
-  async create(name: string, code: string) {
+  async create(name: string, code: string, token?: string) {
     try {
       localStorage.getItem(prefix)
     } catch {
       throw new ApiError('請允許瀏覽器儲存專案編輯權杖後再試。', 0, 'STORAGE')
     }
     const opts: Options = json({ name })
+    Object.assign(opts.headers!, wallet(token))
     if (code) opts.headers!['X-Access-Code'] = code
     const project = await request<CreateProjectResponse>('/projects', opts)
     try {
@@ -108,8 +150,14 @@ export const api = {
       { method: 'PUT', body: file, headers: { 'Content-Type': file.type }, signal },
       id,
     ),
-  extract: (id: string, body: ExtractRequest = {}, signal?: AbortSignal) =>
-    request<ExtractResponse>('/extract', { ...json(body), signal }, id),
+  extract: (id: string, body: ExtractRequest = {}, signal?: AbortSignal, token?: string) => {
+    const opts = json(body)
+    return request<ExtractResponse>(
+      '/extract',
+      { ...opts, headers: { ...opts.headers, ...wallet(token) }, signal },
+      id,
+    )
+  },
   scan: (id: string, file: Blob, version: number, signal: AbortSignal) =>
     request<ScanResponse>(
       '/scan?version=' + version,

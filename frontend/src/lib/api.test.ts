@@ -110,3 +110,53 @@ it('retries a transient failure with the last acknowledged version', async () =>
   expect(put.mock.calls.map((c) => c[1])).toEqual([3, 3])
   expect(save.dirty).toBe(false)
 })
+it('submits photos as multipart and polls, rechecks and downloads within the project', async () => {
+  localStorage.setItem('homebody.token.project1', 'edit')
+  fetchMock.mockImplementation(async () => Response.json({}))
+  const photos = ['1.jpg', '2.jpg'].map((name) => new File(['photo'], name, { type: 'image/jpeg' }))
+  await api.reconstruct('project1', photos, '  門高 2100 mm ', 'wallet')
+  await api.model3d('project1', 'wallet')
+  await api.jobs('project1')
+  await api.job('project1', 'job1')
+  await api.crosscheck('project1', 'job1')
+  await api.asset('project1', 'asset1')
+  expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(
+    ['/reconstructions', '/model3d', '/jobs', '/jobs/job1', '/jobs/job1/crosscheck', '/assets/asset1'].map(
+      (p) => '/api/projects/project1' + p,
+    ),
+  )
+  const [upload, model, ...reads] = fetchMock.mock.calls.map((c) => c[1]!)
+  expect(upload.headers).toEqual({ 'X-Edit-Token': 'edit', 'X-Account-Token': 'wallet' })
+  expect((upload.body as FormData).getAll('files')).toEqual(photos)
+  expect((upload.body as FormData).get('notes')).toBe('門高 2100 mm')
+  expect(model.headers).toMatchObject(upload.headers!)
+  expect(JSON.parse(String(model.body))).toEqual({ useImage: true })
+  for (const read of reads) expect(read.headers).toEqual({ 'X-Edit-Token': 'edit' })
+  expect(reads[2].method).toBe('POST')
+})
+it('keeps pricing public and sends the account token only for wallet operations and metered extraction', async () => {
+  localStorage.setItem('homebody.token.project1', 'edit')
+  fetchMock.mockImplementation(async () => Response.json({}))
+  await api.createAccount()
+  await api.account('wallet')
+  await api.pricing()
+  await api.checkout('pack', 'wallet')
+  await api.extract('project1', {}, undefined, 'wallet')
+  const calls = fetchMock.mock.calls
+  expect(calls.map((c) => c[0])).toEqual([
+    '/api/accounts',
+    '/api/accounts/me',
+    '/api/billing/pricing',
+    '/api/billing/checkout',
+    '/api/projects/project1/extract',
+  ])
+  expect(calls[0][1]).toMatchObject({ method: 'POST', headers: {} })
+  expect(calls[1][1]?.headers).toEqual({ 'X-Account-Token': 'wallet' })
+  expect(calls[2][1]?.headers).toEqual({})
+  expect(calls[3][1]).toMatchObject({
+    method: 'POST',
+    headers: { 'X-Account-Token': 'wallet' },
+    body: '{"productId":"pack"}',
+  })
+  expect(calls[4][1]?.headers).toMatchObject({ 'X-Edit-Token': 'edit', 'X-Account-Token': 'wallet' })
+})

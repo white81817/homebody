@@ -1,16 +1,17 @@
-import { lazy, Suspense, useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { NavLink, useBlocker } from 'react-router-dom'
 import { Box, PanelsTopLeft, Scan, Undo2, Redo2, Cloud } from 'lucide-react'
 import { deriveRooms } from './lib/plan/derive'
 import { outputIssues } from './lib/plan/issues'
 import { download } from './lib/api'
 import { Autosave, type SaveState } from './lib/autosave'
-import type { PlanV1, ProjectResponse } from './lib/plan/types.gen'
+import type { PlanV1, ProjectResponse, ReconstructionConfig } from './lib/plan/types.gen'
 import Editor from './Editor'
 import Sheets from './Sheets'
 import { STAMP } from './lib/elevation/svg'
+import ModelView from './ModelView'
+import { Balance } from './Billing'
 
-const Viewer = lazy(() => import('./Viewer'))
 export type Tools = {
   plan: PlanV1
   commit: (p: PlanV1) => void
@@ -19,10 +20,12 @@ export type Tools = {
 }
 export default function Workspace({
   initial,
+  reconstruction,
   dirty,
   view,
 }: {
   initial: ProjectResponse
+  reconstruction: ReconstructionConfig
   dirty: boolean
   view: string
 }) {
@@ -75,6 +78,15 @@ export default function Workspace({
   const issues = outputIssues(plan)
   const root = '/p/' + plan.id + '/'
   const blocked = !!issues.length || !plan.rooms?.length
+  const blockedCard = blocked ? (
+    <section className="card">
+      <h2>請先完成校正</h2>
+      {issues.map((i, n) => (
+        <p key={n}>{i.message}</p>
+      ))}
+      <NavLink to={root + 'edit'}>回到平面校正</NavLink>
+    </section>
+  ) : null
   return (
     <main className="workspace">
       <header>
@@ -134,18 +146,16 @@ export default function Workspace({
       )}
       {view === 'edit' ? (
         <Editor {...tools} issues={issues} />
-      ) : blocked ? (
-        <section className="card">
-          <h2>請先完成校正</h2>
-          {issues.map((i, n) => (
-            <p key={n}>{i.message}</p>
-          ))}
-          <NavLink to={root + 'edit'}>回到平面校正</NavLink>
-        </section>
       ) : view === '3d' ? (
-        <Suspense fallback={<p>建立 3D 空間中…</p>}>
-          <Viewer {...tools} />
-        </Suspense>
+        <ModelView
+          tools={tools}
+          enabled={reconstruction.enabled}
+          saved={state.status === 'saved' && !save.dirty}
+          version={save.savedVersion}
+          blocked={blockedCard}
+        />
+      ) : blocked ? (
+        blockedCard
       ) : (
         <Sheets plan={plan} />
       )}
@@ -154,6 +164,7 @@ export default function Workspace({
           {plan.scan?.approximate ? '概略掃描 ' : plan.scan ? '掃描匯入 ' : ''}
           {plan.rooms?.length} 個空間 · {plan.walls?.length} 面牆 · {plan.openings?.length} 個門窗
         </span>
+        <Balance />
         <span>{STAMP} ｜ 單位 mm</span>
       </footer>
     </main>

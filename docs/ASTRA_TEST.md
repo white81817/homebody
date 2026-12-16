@@ -99,3 +99,32 @@ The app's 3D viewer draws `homebody.plan/1` plans. It doesn't display arbitrary 
 - The slice picks up both faces of every wall and the open door leaves. The result is 65 short 120 mm wall segments, a 9800 × 8600 outer box, 4 unnamed rooms and no openings. One sliver room under 0.5 m² is an output issue, so **3D and 立面圖 stay blocked (請先完成校正)** until the plan is corrected in 平面校正. This is expected behaviour for mesh imports: the README already says they are approximate and need manual openings.
 - So the GLB **can't be viewed as-is** in the 3D viewer. A better route would be a small converter from `astra_model.json` to `homebody.plan/1`: the walls and rooms are already on axes, and the openings already have offsets along their walls. That converter hasn't been built.
 - This check found a real layout bug: on the blocked 3D tab the footer jumped to the middle of the screen. It's fixed in `frontend/src/index.css`, and the e2e suite now covers it using this GLB.
+
+## Test 2: photos → 3D (gpt-6.3-astra)
+
+The orchestrator rendered five views of an original bedroom scene in Blender. No third-party images were used. In a separate development run, `codex exec` with `gpt-6.3-astra` received **only the five photos**, with no dimensions or scene files. The comparison below uses the renderer's `astra-photo-test/ground_truth.json` and Astra's nominal dimensions. The app's reconstruction pipeline was outside this test.
+
+[Photo 1](astra-test/photo/photo_1.jpg) · [Photo 3](astra-test/photo/photo_3.jpg) · [Cutaway preview](astra-test/photo/preview.png) · [Astra's measurements](astra-test/photo/reconstruction.json) · [Blender script](astra-test/photo/build_room.py)
+
+Astra placed the origin at the floor corner on the left when facing the door from inside (southeast). Its x increases **east to west** along the south wall, and y runs north. Both opening offsets start at the east end. To compare the west jambs, use `west offset = room width − Astra offset − opening width`. This gives 3800 − 2500 − 900 = 400 for the south door and 3800 − 1150 − 1500 = 1150 for the north window.
+
+All lengths are in mm. Δ is Astra minus ground truth, in the order shown. Furniture dimensions use each object's local width and depth. The bed excludes its separate headboard.
+
+| Quantity | Ground truth | Astra (aligned) | Δ |
+|---|---:|---:|---:|
+| Room interior width × depth × height | 3800 × 3200 × 2700 | 3800 × 3200 × 2700 | 0 / 0 / 0 |
+| Wall thickness | 120 | 120 (low confidence) | 0 |
+| South door offset from west | 400 | 400 | 0 |
+| Door width × height | 900 × 2100 | 900 × 2100 (height fixed) | 0 / 0 |
+| North window offset from west | 1150 | 1150 | 0 |
+| Window width × opening height | 1500 × 1200 | 1500 × 1200 | 0 / 0 |
+| Window sill / head elevation | 900 / 2100 | 900 / 2100 (900 + 1200) | 0 / 0 |
+| Bed width × depth × height | 1500 × 2000 × 450 | 1500 × 2000 × 450 | 0 / 0 / 0 |
+| Wardrobe width × depth × height | 1200 × 600 × 2100 | 1200 × 600 × 2100 | 0 / 0 / 0 |
+| Desk width × depth | 1000 × 500 | 1000 × 500 | 0 / 0 |
+| Desk work surface above floor | 750 | 750 (720 + 30) | 0 |
+| Camera height, all five views | 1500 | 1500 | 0 |
+
+The reported nominal sizes match after rounding. Astra identified the desk as a possible floating shelf and modelled only a 30 mm top. The reference gives the work surface height. It gives no independent measurements for the top thickness, headboard, furniture locations or slab details. The window height and head are related quantities, and the door height was the scale assumption. Counting every zero as an independent success would overstate the result.
+
+**Scale and limitations.** This was one synthetic, untextured scene with a standard door and sill. Astra assumed a 2100 mm door, which matched the rendered height by construction. Its fitted 1500 mm camera height matched too. It used a common perspective lens across the five views, reported heavy occlusion in photo 4 and rounded the fit to plausible sizes. Real photos with nonstandard elements, clutter and lens distortion will generally be less accurate. Absolute scale needs a verified reference such as a measured door height, a visible A4 sheet or LiDAR. For example, with the same proportions and a 2000 mm door, the estimated width would be 3800 × 2000 / 2100 ≈ 3619 mm, a shift of 181 mm.

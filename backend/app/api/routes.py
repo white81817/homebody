@@ -194,6 +194,9 @@ def get_project(project: Project, response: Response) -> ProjectResponse:
 def save_project(project: Project, body: SaveProjectRequest, request: Request) -> SaveProjectResponse:
     if body.plan.id != project["id"]:
         raise ApiError(422, "PLAN_ID_MISMATCH", "平面資料與專案不符。")
+    ids = {item.catalog_id for item in body.plan.furniture or []}
+    if ids and not request.app.state.catalog.contains_all(ids):
+        raise ApiError(422, "UNKNOWN_CATALOG_ID", "找不到家具目錄中的項目。")
     version, plan = _save(project, body.plan, body.version, request)
     return SaveProjectResponse(version=version, issues=output_issues(plan))
 

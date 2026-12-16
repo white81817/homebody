@@ -16,7 +16,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import errors
+from .api.catalog import router as catalog_router
 from .api.routes import RateLimiter, router
+from .catalog import Catalog
 from .config import Settings
 from .db import Database
 from .extraction import ExtractionService
@@ -67,6 +69,8 @@ def create_app(
     )
     app.state.settings = settings
     app.state.db = Database(settings.db_path)
+    app.state.catalog = Catalog(app.state.db)
+    app.state.catalog.seed()
     app.state.storage = LocalStorage(settings.data_dir / "images")
     app.state.create_limiter = RateLimiter(settings.create_projects_per_hour_per_ip, 3600)
 
@@ -91,6 +95,7 @@ def create_app(
         )
 
     app.include_router(router)
+    app.include_router(catalog_router)
 
     if settings.frontend_dist.is_dir():
         app.mount("/", SPAStaticFiles(directory=settings.frontend_dist, html=True), name="spa")

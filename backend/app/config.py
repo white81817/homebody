@@ -59,6 +59,54 @@ class Settings(BaseSettings):
     """If set, project creation requires header ``X-Access-Code`` (invite-only pilot)."""
     retention_days: int = 30
 
+    # --- photo/video → 3D reconstruction and floor plan → 3D model ----------
+    reconstruction_enabled: bool = True
+    """Kill switch for every astra/reconstruction job (manual editing keeps working)."""
+    reconstruction_provider: Literal["auto", "mock", "openai_astra"] = "auto"
+    """auto = openai_astra when OPENAI_API_KEY is set, else mock."""
+    astra_model: str = "gpt-6.3-astra"
+    astra_max_output_tokens: int = 64_000
+    reconstruction_timeout_s: float = 600.0
+    max_concurrent_reconstructions: int = 1
+    project_reconstruction_limit: int = 10
+    """Provider calls per project (lifetime), shared by photo/video and floor plan → 3D jobs."""
+    daily_reconstruction_limit: int = 50
+    recon_max_upload_bytes: int = 100 * 1024 * 1024
+    recon_max_images: int = 12
+    recon_max_video_seconds: float = 60.0
+    recon_video_frames: int = 12
+    recon_frame_edge: int = 1536
+    ffmpeg_bin: str = "ffmpeg"
+    ffprobe_bin: str = "ffprobe"
+    blender_bin: Path | None = None
+    """When set, model-generated Blender scripts are executed (sandboxed subprocess) to build GLB/.blend."""
+    blender_timeout_s: float = 180.0
+    blender_deny_network: bool = True
+    """macOS: wrap Blender in sandbox-exec with a deny-network profile."""
+    max_asset_bytes: int = 50 * 1024 * 1024
+    model_crosscheck_tolerance_pct: float = 5.0
+    model_crosscheck_tolerance_mm: int = 150
+
+    # --- accounts, credits and payments -------------------------------------
+    billing_enabled: bool = False
+    """Off: AI endpoints are free (pilot). On: they require X-Account-Token and spend credits."""
+    signup_credits: int = 60
+    create_accounts_per_hour_per_ip: int = 10
+    entitlements_file: Path | None = None
+    """Optional JSON overriding plan entitlements / feature costs (see app/billing/plans.py)."""
+    payment_provider: Literal["payuni", "ecpay", "stripe"] = "payuni"
+    public_base_url: str = "http://localhost:8000"
+    payuni_env: Literal["sandbox", "production"] = "sandbox"
+    payuni_mer_id: str | None = None
+    payuni_hash_key: SecretStr | None = None
+    payuni_hash_iv: SecretStr | None = None
+    ecpay_env: Literal["sandbox", "production"] = "sandbox"
+    ecpay_merchant_id: str | None = None
+    ecpay_hash_key: SecretStr | None = None
+    ecpay_hash_iv: SecretStr | None = None
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "homebody.sqlite3"

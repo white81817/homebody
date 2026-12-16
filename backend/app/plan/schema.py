@@ -223,6 +223,11 @@ WarningCode = Literal[
     "COLUMN_NOT_MODELED",
     "NO_ROOMS",
     "OUT_OF_IMAGE",
+    "RECONSTRUCTION_APPROXIMATE",
+    "RECONSTRUCTION_NOTE",
+    "LOW_CONFIDENCE",
+    "DEMO_RESULT",
+    "MODEL_DIMENSION_MISMATCH",
 ]
 
 
@@ -263,10 +268,39 @@ class ScanOpening(Model):
 
 
 class ScanInfo(Model):
-    format: Literal["roomplan", "usdz", "glb", "obj"]
+    format: Literal["roomplan", "usdz", "glb", "obj", "photos", "video"]
     approximate: bool
     warnings: list[PlanWarning] = Field(default_factory=list, max_length=MAX_WARNINGS)
     unplaced_openings: list[ScanOpening] = Field(default_factory=list, max_length=MAX_OPENINGS)
+
+
+AssetKind = Literal["glb", "blend", "blender_script", "geometry_json"]
+
+
+class AssetRef(Model):
+    id: Id
+    kind: AssetKind
+    size_bytes: Annotated[int, Field(ge=0)]
+
+
+class ReconstructionInfo(Model):
+    """Provenance and accuracy of a photo/video → 3D reconstruction (§12, owner addition A)."""
+
+    job_id: Id
+    input: Literal["photos", "video"]
+    provider: Annotated[str, Field(max_length=40)]
+    model: Annotated[str, Field(max_length=100)]
+    at: Annotated[str, Field(max_length=40)]
+    frame_count: Annotated[int, Field(ge=1, le=64)]
+    confidence: Confidence
+    """The model's self-reported overall confidence (not a measured accuracy)."""
+    estimated_error_mm: Annotated[int, Field(ge=0, le=10_000)] | None = None
+    """The model's estimate of typical dimension error; verify on site."""
+    scale_reference: Annotated[str, Field(max_length=200)] | None = None
+    """What the metric scale was inferred from, e.g. "door height 2100 mm (assumed)"."""
+    blender: Literal["executed", "stored", "failed", "none"]
+    """Whether the model's Blender script was run (BLENDER_BIN), only stored, failed, or absent."""
+    assets: Annotated[list[AssetRef], Field(max_length=10)] = Field(default_factory=list)
 
 
 FurnitureLength = Annotated[int, Field(gt=0, le=20_000)]
@@ -312,6 +346,7 @@ class PlanV1(Model):
     )
     extraction: Extraction | None = None
     scan: ScanInfo | None = None
+    reconstruction: ReconstructionInfo | None = None
     furniture: Annotated[list[FurnitureInstance], Field(max_length=1000)] | None = None
     meta: Meta
 

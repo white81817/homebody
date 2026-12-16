@@ -2,6 +2,38 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://homebody.local/schema/homebody.plan.1.json",
   "$defs": {
+    "AssetRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "glb",
+            "blend",
+            "blender_script",
+            "geometry_json"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sizeBytes": {
+          "minimum": 0,
+          "title": "Sizebytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "sizeBytes"
+      ],
+      "title": "AssetRef",
+      "type": "object"
+    },
     "Column": {
       "additionalProperties": false,
       "properties": {
@@ -443,7 +475,12 @@
             "AREA_MISMATCH",
             "COLUMN_NOT_MODELED",
             "NO_ROOMS",
-            "OUT_OF_IMAGE"
+            "OUT_OF_IMAGE",
+            "RECONSTRUCTION_APPROXIMATE",
+            "RECONSTRUCTION_NOTE",
+            "LOW_CONFIDENCE",
+            "DEMO_RESULT",
+            "MODEL_DIMENSION_MISMATCH"
           ],
           "title": "Code",
           "type": "string"
@@ -516,6 +553,113 @@
         "y"
       ],
       "title": "PxPoint",
+      "type": "object"
+    },
+    "ReconstructionInfo": {
+      "additionalProperties": false,
+      "description": "Provenance and accuracy of a photo/video → 3D reconstruction (§12, owner addition A).",
+      "properties": {
+        "jobId": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Jobid",
+          "type": "string"
+        },
+        "input": {
+          "enum": [
+            "photos",
+            "video"
+          ],
+          "title": "Input",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 40,
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 100,
+          "title": "Model",
+          "type": "string"
+        },
+        "at": {
+          "maxLength": 40,
+          "title": "At",
+          "type": "string"
+        },
+        "frameCount": {
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Framecount",
+          "type": "integer"
+        },
+        "confidence": {
+          "description": "The model's self-reported overall confidence (not a measured accuracy).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "estimatedErrorMm": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model's estimate of typical dimension error; verify on site.",
+          "title": "Estimatederrormm"
+        },
+        "scaleReference": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the metric scale was inferred from, e.g. \"door height 2100 mm (assumed)\".",
+          "title": "Scalereference"
+        },
+        "blender": {
+          "description": "Whether the model's Blender script was run (BLENDER_BIN), only stored, failed, or absent.",
+          "enum": [
+            "executed",
+            "stored",
+            "failed",
+            "none"
+          ],
+          "title": "Blender",
+          "type": "string"
+        },
+        "assets": {
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "maxItems": 10,
+          "title": "Assets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "jobId",
+        "input",
+        "provider",
+        "model",
+        "at",
+        "frameCount",
+        "confidence",
+        "blender"
+      ],
+      "title": "ReconstructionInfo",
       "type": "object"
     },
     "Room": {
@@ -674,7 +818,9 @@
             "roomplan",
             "usdz",
             "glb",
-            "obj"
+            "obj",
+            "photos",
+            "video"
           ],
           "title": "Format",
           "type": "string"
@@ -1054,6 +1200,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/ScanInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reconstruction": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReconstructionInfo"
         },
         {
           "type": "null"

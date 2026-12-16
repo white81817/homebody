@@ -49,6 +49,15 @@ TS_MODELS = [
     api.ScanResponse,
     api.CatalogPage,
     api.CatalogFacets,
+    api.JobResponse,
+    api.Model3DRequest,
+    api.CrossCheck,
+    api.CreateAccountResponse,
+    api.AccountResponse,
+    api.PricingResponse,
+    api.CheckoutRequestBody,
+    api.CheckoutResponse,
+    api.OrderResponse,
 ]
 
 

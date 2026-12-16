@@ -1,0 +1,153 @@
+"""Run a model-generated Blender script in a constrained subprocess.
+
+Only when ``BLENDER_BIN`` is configured; otherwise scripts are stored, not run.
+
+Model-generated code is untrusted. Layers (defence in depth, NOT a security
+boundary on its own — production should additionally run Blender in a
+container/VM without network or secrets, see docs/PRICING.md §ops):
+
+1. Static screen: reject scripts that import process/network/file modules or
+   use exec/eval/open/__import__ (the prompt forbids them; a hit means the
+   script is not following the contract).
+2. Fresh temporary working directory; environment reduced to PATH/HOME/TMPDIR
+   (no API keys or other secrets are inherited).
+3. ``--background --factory-startup --disable-autoexec``; the user script is
+   executed by a host-side driver that then saves .blend and exports GLB.
+4. Hard wall-clock timeout (process group killed), RLIMIT_CPU and
+   RLIMIT_FSIZE; output files size-capped.
+5. macOS: ``sandbox-exec`` deny-network profile when ``BLENDER_DENY_NETWORK``.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+_FORBIDDEN = re.compile(
+    r"(^|\W)(import\s+(os|sys|subprocess|socket|urllib|http|requests|shutil|ctypes|multiprocessing|pathlib|importlib)\b"
+    r"|from\s+(os|sys|subprocess|socket|urllib|http|requests|shutil|ctypes|multiprocessing|pathlib|importlib)\b"
+    r"|__import__|\bexec\s*\(|\beval\s*\(|\bopen\s*\(|\bcompile\s*\(|bpy\.ops\.wm\.(open|save|quit)"
+    r"|bpy\.ops\.export_|bpy\.ops\.import_|bpy\.app\.handlers|\bgetattr\s*\()",
+    re.MULTILINE,
+)
+
+DRIVER = r"""
+import sys
+import bpy
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+script_path, glb_path, blend_path = argv[:3]
+with open(script_path, encoding="utf-8") as f:
+    source = f.read()
+exec(compile(source, "model_script.py", "exec"), {"__name__": "__main__", "bpy": bpy})
+bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
+bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB")
+"""
+
+SANDBOX_PROFILE = "(version 1)(allow default)(deny network*)"
+
+
+class ScriptRejected(Exception):
+    pass
+
+
+@dataclass
+class BlenderResult:
+    ok: bool
+    glb: bytes | None = None
+    blend: bytes | None = None
+    error: str | None = None
+    """Short, safe reason (never the script's stderr)."""
+
+
+def screen_script(source: str) -> None:
+    m = _FORBIDDEN.search(source)
+    if m:
+        raise ScriptRejected(f"forbidden construct: {m.group(0).strip()[:40]}")
+
+
+def _with_limits(cmd: list[str], cpu_s: int, max_bytes: int) -> list[str]:
+    """Apply RLIMIT_CPU / RLIMIT_FSIZE via the shell (preexec_fn is unsafe from worker threads)."""
+    blocks = max(1, max_bytes // 512)  # POSIX sh: 512-byte blocks (bash non-POSIX: 1024 → laxer)
+    return ["/bin/sh", "-c", f'ulimit -t {cpu_s} && ulimit -f {blocks} && exec "$@"', "blender", *cmd]
+
+
+def run_blender(
+    blender_bin: Path,
+    source: str,
+    *,
+    timeout_s: float,
+    max_output_bytes: int,
+    deny_network: bool = True,
+) -> BlenderResult:
+    try:
+        screen_script(source)
+    except ScriptRejected as e:
+        log.warning("blender script rejected: %s", e)
+        return BlenderResult(ok=False, error="script_rejected")
+    with tempfile.TemporaryDirectory(prefix="hb-blender-") as tmp:
+        work = Path(tmp)
+        (work / "model_script.py").write_text(source, encoding="utf-8")
+        (work / "driver.py").write_text(DRIVER, encoding="utf-8")
+        glb, blend = work / "out.glb", work / "out.blend"
+        cmd = [
+            str(blender_bin),
+            "--background",
+            "--factory-startup",
+            "--disable-autoexec",
+            "--python-exit-code",
+            "1",
+            "--python",
+            str(work / "driver.py"),
+            "--",
+            str(work / "model_script.py"),
+            str(glb),
+            str(blend),
+        ]
+        cmd = _with_limits(cmd, int(timeout_s) + 5, max_output_bytes)
+        if deny_network and sys.platform == "darwin" and Path("/usr/bin/sandbox-exec").exists():
+            cmd = ["/usr/bin/sandbox-exec", "-p", SANDBOX_PROFILE, *cmd]
+        env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": tmp, "TMPDIR": tmp, "LANG": "C.UTF-8"}
+        proc = subprocess.Popen(
+            cmd,
+            cwd=tmp,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            out, _ = proc.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            return BlenderResult(ok=False, error="timeout")
+        if proc.returncode != 0:
+            log.info("blender exited %s: %s", proc.returncode, out[-2000:].decode("utf-8", "replace"))
+            return BlenderResult(ok=False, error=f"exit_{proc.returncode}")
+        if not glb.is_file() or glb.stat().st_size > max_output_bytes:
+            return BlenderResult(ok=False, error="no_output")
+        glb_bytes = glb.read_bytes()
+        if not glb_bytes.startswith(b"glTF"):
+            return BlenderResult(ok=False, error="invalid_glb")
+        blend_bytes = None
+        if blend.is_file() and blend.stat().st_size <= max_output_bytes:
+            blend_bytes = blend.read_bytes()
+        return BlenderResult(ok=True, glb=glb_bytes, blend=blend_bytes)
+
+
+def blender_available(blender_bin: Path | None) -> bool:
+    return bool(blender_bin) and (
+        Path(str(blender_bin)).is_file() or shutil.which(str(blender_bin)) is not None
+    )

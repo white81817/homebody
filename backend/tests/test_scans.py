@@ -120,6 +120,7 @@ def test_glb_world_space_slice(project):
     assert plan["scan"]["format"] == "glb" and plan["scan"]["approximate"]
     assert r.json()["warnings"][0]["code"] == "SCAN_APPROXIMATE"
     assert len(plan["rooms"]) == 1 and len(plan["walls"]) == 4
+    assert all(w["confidence"] <= 0.5 for w in plan["walls"])
     assert plan["defaults"]["wallHeight"] == 2700
     assert {tuple(p.values()) for p in plan["rooms"][0]["polygon"]} == {
         (60, 60),
@@ -163,3 +164,25 @@ f 4 1 5 8
     r = client.post(path + "/scan", headers={**h, "Content-Type": "model/obj"}, content=data)
     plan = r.json()["plan"]
     assert plan["scan"]["approximate"] and len(plan["rooms"]) == 1
+
+
+def test_browser_upload(project):
+    c, path, h = project
+    file = ("room.json", ROOM, "application/json")
+    url = path + "/scan"
+    assert c.post(url, files={"file": file}).status_code == 401
+    assert c.post(url, headers=h, files={"file": file, "extra": file}).status_code == 400
+    assert c.post(url, headers=h, files={"wrong": file}).status_code == 400
+    r = c.post(url, headers=h, files={"file": file})
+    assert r.status_code == 200 and r.json()["version"] == 2
+
+
+def test_scan_caps_for_multipart_and_derived_plan(tmp_path):
+    with client_for(make_settings(tmp_path, max_upload_bytes=len(ROOM), max_plan_bytes=100)) as c:
+        pid, h = new_project(c)
+        url = f"/api/projects/{pid}/scan"
+        r = c.post(url, headers=h, files={"file": ("room.json", ROOM)})
+        assert r.status_code == 413 and r.json()["error"]["code"] == "UPLOAD_TOO_LARGE"
+        r = c.post(url, headers=h, content=ROOM)
+        assert r.status_code == 413 and r.json()["error"]["code"] == "PLAN_TOO_LARGE"
+        assert c.get(f"/api/projects/{pid}", headers=h).json()["version"] == 1

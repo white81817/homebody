@@ -14,6 +14,8 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Request, Response
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ..config import Settings
 from ..db import Database
@@ -228,26 +230,63 @@ def delete_project(project: Project, request: Request) -> Response:
     return Response(status_code=204)
 
 
-# --- image ----------------------------------------------------------------
+# --- bounded uploads ------------------------------------------------------
 
 
-async def _upload_bytes(request: Request, s: Settings) -> bytes:
+async def _upload_stream(request: Request, s: Settings):
     declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > s.max_upload_bytes:
-        raise ApiError(413, "UPLOAD_TOO_LARGE", f"檔案超過 {s.max_upload_bytes // (1024 * 1024)} MB 上限。")
-    buf = bytearray()
+    too_large = ApiError(413, "UPLOAD_TOO_LARGE", f"檔案超過 {s.max_upload_bytes // (1024 * 1024)} MB 上限。")
+    if declared and declared.isdigit() and (len(declared) > 20 or int(declared) > s.max_upload_bytes):
+        raise too_large
+    size = 0
     async for chunk in request.stream():
-        buf.extend(chunk)
-        if len(buf) > s.max_upload_bytes:
-            raise ApiError(
-                413, "UPLOAD_TOO_LARGE", f"檔案超過 {s.max_upload_bytes // (1024 * 1024)} MB 上限。"
-            )
-    if not buf:
+        size += len(chunk)
+        if size > s.max_upload_bytes:
+            raise too_large
+        yield chunk
+
+
+async def _upload_bytes(request: Request, s: Settings, *, multipart: bool = False) -> bytes:
+    stream = _upload_stream(request, s)
+    if multipart:
+        try:
+            form = await MultiPartParser(request.headers, stream, max_files=1, max_fields=0).parse()
+        except (MultiPartException, ValueError) as exc:
+            raise ApiError(400, "INVALID_UPLOAD", "請以 file 欄位上傳單一掃描檔案。") from exc
+        try:
+            upload = form.get("file")
+            if not isinstance(upload, UploadFile):
+                raise ApiError(400, "INVALID_UPLOAD", "請以 file 欄位上傳單一掃描檔案。")
+            data = await upload.read()
+        finally:
+            await form.close()
+    else:
+        data = b"".join([chunk async for chunk in stream])
+    if not data:
         raise ApiError(400, "EMPTY_UPLOAD", "沒有收到檔案。")
-    return bytes(buf)
+    return data
 
 
-@router.post("/projects/{project_id}/scan", response_model=ScanResponse, response_model_exclude_none=True)
+@router.post(
+    "/projects/{project_id}/scan",
+    response_model=ScanResponse,
+    response_model_exclude_none=True,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                    }
+                },
+            },
+        }
+    },
+)
 async def upload_scan(
     project: Project, request: Request, response: Response, version: int | None = None
 ) -> ScanResponse:
@@ -255,6 +294,7 @@ async def upload_scan(
     if ctype not in {
         "",
         "application/octet-stream",
+        "multipart/form-data",
         "application/json",
         "application/zip",
         "model/vnd.usdz+zip",
@@ -263,7 +303,7 @@ async def upload_scan(
         "text/plain",
     }:
         raise ApiError(415, "UNSUPPORTED_TYPE", "請上傳 RoomPlan JSON、USDZ、OBJ 或 GLB。")
-    data = await _upload_bytes(request, request.app.state.settings)
+    data = await _upload_bytes(request, request.app.state.settings, multipart=ctype == "multipart/form-data")
 
     def convert_and_save():
         current = PlanV1.model_validate_json(project["plan_json"])

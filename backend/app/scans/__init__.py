@@ -59,6 +59,9 @@ def _build(data: bytes, fmt: str, current: s.PlanV1, now: str) -> s.PlanV1:
             index = min(range(len(work)), key=lambda i: _distance_sq(midpoint, work[i]))
             w.height = room.walls[index].height
         floor = room.floor
+    else:
+        for w in walls:
+            w.confidence = 0.4
     placed, unplaced = [], []
     order = {w.id: i for i, w in enumerate(final)}
     for kind, surface, a, b in observations:

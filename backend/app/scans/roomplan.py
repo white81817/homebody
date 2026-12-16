@@ -87,5 +87,5 @@ def embedded_room(data: bytes) -> CapturedRoom:
     except (zipfile.BadZipFile, ValueError, RuntimeError, EOFError, zlib.error, OSError):
         pass
     raise ApiError(
-        422, "USDZ_NEEDS_JSON", "無法讀取 USDZ 內的房間資料，請另外匯出 RoomPlan CapturedRoom JSON。"
+        422, "SCAN_UNSUPPORTED", "無法讀取 USDZ 內的房間資料，請另外匯出 RoomPlan CapturedRoom JSON。"
     )

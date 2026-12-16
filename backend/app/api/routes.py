@@ -1,4 +1,7 @@
-"""HTTP API under /api. Every /projects/{id} route requires ``X-Edit-Token``."""
+"""HTTP API under /api. Every /projects/{id} route requires ``X-Edit-Token``
+(header only — never a query parameter). The one header-less download is
+``GET /api/files/{projectId}/{fileId}?exp=&sig=``: a short-lived HMAC-signed
+URL bound to the project, the file and the current edit token."""
 
 from __future__ import annotations
 
@@ -8,8 +11,7 @@ import hmac
 import json
 import re
 import secrets
-import time
-from collections import defaultdict, deque
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
@@ -28,6 +30,7 @@ from ..plan.validate import output_issues
 from ..reconstruction.blender import blender_available
 from ..reconstruction.media import ffmpeg_available
 from ..scans import import_scan
+from ..security.ratelimit import client_ip
 from ..storage import LocalStorage
 from ..vision.base import PROMPT_VERSION
 from ..vision.raw import RawExtraction
@@ -41,15 +44,27 @@ from .models import (
     HealthResponse,
     ImageInfo,
     LimitsInfo,
+    PrivacyResponse,
     ProjectResponse,
     ReconstructionConfig,
+    RotateTokenResponse,
     SaveProjectRequest,
     SaveProjectResponse,
     ScanResponse,
+    SignedLinkRequest,
+    SignedLinkResponse,
 )
 
 router = APIRouter(prefix="/api")
 _ID = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+_FILE_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+_SIG = re.compile(r"^[A-Za-z0-9_-]{43}$")
+PRIVACY_VERSION = "2026-12-17"
+
+
+def new_id(prefix: str = "") -> str:
+    """128-bit random identifiers: unguessable, never sequential."""
+    return prefix + secrets.token_hex(16)
 
 
 def now_iso() -> str:
@@ -58,24 +73,6 @@ def now_iso() -> str:
 
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
-
-
-class RateLimiter:
-    """In-memory sliding window per key (good enough for one process)."""
-
-    def __init__(self, limit: int, window_s: float):
-        self.limit, self.window = limit, window_s
-        self.hits: dict[str, deque[float]] = defaultdict(deque)
-
-    def allow(self, key: str) -> bool:
-        now = time.monotonic()
-        q = self.hits[key]
-        while q and now - q[0] > self.window:
-            q.popleft()
-        if len(q) >= self.limit:
-            return False
-        q.append(now)
-        return True
 
 
 # --- dependencies ---------------------------------------------------------
@@ -105,7 +102,11 @@ def require_project(
     row = request.app.state.db.get_project(project_id)
     # Same response for "missing" and "wrong token": no existence oracle.
     if row is None or not hmac.compare_digest(row["edit_token_hash"], token_hash(x_edit_token)):
+        request.app.state.audit.record("auth.project", "denied", request=request)
         raise ApiError(404, "NOT_FOUND", "找不到此專案。")
+    now = dt.datetime.now(dt.UTC)
+    hour_ago = (now - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    request.app.state.db.touch_project(row["id"], now.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), hour_ago)
     return row
 
 
@@ -158,12 +159,28 @@ def config(request: Request) -> ConfigResponse:
             provider=rp.name,
             model=rp.model,
             video_supported=ffmpeg_available(s.ffmpeg_bin, s.ffprobe_bin),
-            blender_enabled=blender_available(s.blender_bin),
+            blender_enabled=s.blender_allowed and blender_available(s.blender_bin),
             max_images=s.recon_max_images,
             max_video_seconds=s.recon_max_video_seconds,
             max_upload_bytes=s.recon_max_upload_bytes,
         ),
         billing_enabled=s.billing_enabled,
+    )
+
+
+@router.get("/privacy", response_model=PrivacyResponse)
+def privacy(request: Request) -> PrivacyResponse:
+    """個資法 notice for the frontend (also docs/PRIVACY_zh-TW.md)."""
+    s: Settings = request.app.state.settings
+    path = Path(s.privacy_notice_file)
+    markdown = path.read_text(encoding="utf-8") if path.is_file() else ""
+    providers = {request.app.state.provider.name, request.app.state.reconstruction_provider.name} - {"mock"}
+    return PrivacyResponse(
+        version=PRIVACY_VERSION,
+        retention_days=s.retention_days,
+        account_retention_days=s.account_retention_days,
+        ai_providers=sorted(providers),
+        markdown=markdown,
     )
 
 
@@ -182,18 +199,20 @@ def create_project(
         x_access_code and hmac.compare_digest(x_access_code, s.access_code.get_secret_value())
     ):
         raise ApiError(403, "ACCESS_CODE_REQUIRED", "需要有效的邀請碼才能建立專案。")
-    ip = request.client.host if request.client else "unknown"
-    if not request.app.state.create_limiter.allow(ip):
+    if not request.app.state.limits.create_project.allow("ip:" + client_ip(request)):
         raise ApiError(429, "RATE_LIMITED", "建立專案過於頻繁，請稍後再試。", retry_after=600)
     body = body or CreateProjectRequest()
     # Optional owner wallet; the project itself stays anonymous (edit token).
     account = request.app.state.meter.authenticate(x_account_token)
-    pid = secrets.token_urlsafe(12)
+    pid = secrets.token_urlsafe(16)
     token = secrets.token_urlsafe(32)
     now = now_iso()
     plan = empty_plan(pid, body.name, now)
     request.app.state.db.create_project(
         pid, body.name, token_hash(token), plan.to_json(), now, account["id"] if account else None
+    )
+    request.app.state.audit.record(
+        "project.create", request=request, project_id=pid, account_id=account["id"] if account else None
     )
     return CreateProjectResponse(id=pid, edit_token=token, version=1)
 
@@ -245,10 +264,103 @@ def _save(project: dict, plan: PlanV1, version: int, request: Request) -> tuple[
 
 
 @router.delete("/projects/{project_id}", status_code=204)
-def delete_project(project: Project, request: Request) -> Response:
-    request.app.state.db.delete_project(project["id"])
-    request.app.state.storage.delete_project(project["id"])
+async def delete_project(
+    project_id: str, request: Request, x_edit_token: Annotated[str | None, Header()] = None
+) -> Response:
+    """Deletes the project row, plan, image, observations, extraction cache entries, usage
+    counters, jobs, assets and files; running jobs for it are cancelled (and refunded)."""
+    project = await run_in_threadpool(require_project, project_id, request, x_edit_token)
+    await delete_project_data(request.app.state, project["id"])
+    request.app.state.audit.record("project.delete", request=request, project_id=project["id"])
     return Response(status_code=204)
+
+
+async def delete_project_data(state, pid: str) -> None:
+    await state.jobs.cancel_project(pid)
+    await run_in_threadpool(state.db.delete_project, pid)
+    await run_in_threadpool(state.storage.delete_project, pid)
+
+
+@router.post("/projects/{project_id}/token", response_model=RotateTokenResponse)
+def rotate_token(project: Project, request: Request) -> RotateTokenResponse:
+    """Issue a new edit token and revoke the old one (and every signed link made with it)."""
+    token = secrets.token_urlsafe(32)
+    if not request.app.state.db.set_token_hash(project["id"], project["edit_token_hash"], token_hash(token)):
+        raise ApiError(409, "TOKEN_CHANGED", "權杖已被更新，請重新載入。")
+    request.app.state.audit.record("project.token_rotate", request=request, project_id=project["id"])
+    return RotateTokenResponse(edit_token=token)
+
+
+# --- short-lived signed download links ------------------------------------------
+
+
+def _link_target(request: Request, project: dict[str, Any], file_id: str | None) -> tuple[str, str]:
+    """(file id, storage name) for the image (file_id None or == image id) or an asset of this project."""
+    if file_id is None or file_id == project["image_id"]:
+        if not project["image_id"]:
+            raise ApiError(404, "NO_IMAGE", "此專案尚未上傳平面圖。")
+        return project["image_id"], f"{project['image_id']}.png"
+    asset = request.app.state.db.get_asset(project["id"], file_id)
+    if asset is None:
+        raise ApiError(404, "NOT_FOUND", "找不到此檔案。")
+    return asset["id"], asset["filename"]
+
+
+@router.post("/projects/{project_id}/links", response_model=SignedLinkResponse, status_code=201)
+def create_link(
+    project: Project, request: Request, body: Annotated[SignedLinkRequest | None, Body()] = None
+) -> SignedLinkResponse:
+    """A URL usable without the header (e.g. <img src>, GLTFLoader) for ``SIGNED_URL_TTL_S`` seconds."""
+    s: Settings = request.app.state.settings
+    file_id, _ = _link_target(request, project, body.asset_id if body else None)
+    sig, exp = request.app.state.keys.sign(
+        project["id"], f"{file_id}\0{project['edit_token_hash']}", s.signed_url_ttl_s
+    )
+    request.app.state.audit.record("file.link", request=request, project_id=project["id"])
+    return SignedLinkResponse(url=f"/api/files/{project['id']}/{file_id}?exp={exp}&sig={sig}", expires_at=exp)
+
+
+@router.get("/files/{project_id}/{file_id}")
+def download_signed(
+    project_id: str,
+    file_id: str,
+    request: Request,
+    exp: Annotated[int, Query(ge=0, le=2**40)],
+    sig: Annotated[str, Query(max_length=64)],
+) -> Response:
+    s: Settings = request.app.state.settings
+    denied = ApiError(403, "LINK_INVALID", "下載連結無效或已過期，請重新開啟。")
+    if not (_ID.match(project_id) and _FILE_ID.match(file_id) and _SIG.match(sig)):
+        raise denied
+    row = request.app.state.db.get_project(project_id)
+    ok = row is not None and request.app.state.keys.verify(
+        project_id, f"{file_id}\0{row['edit_token_hash']}", exp, sig, s.signed_url_ttl_s
+    )
+    if not ok:
+        request.app.state.audit.record("file.download", "denied", request=request)
+        raise denied
+    assert row is not None
+    file_id, name = _link_target(request, row, file_id)
+    return _file_response(request, row, file_id, name)
+
+
+def _file_response(request: Request, project: dict[str, Any], file_id: str, name: str) -> Response:
+    data = request.app.state.storage.get(project["id"], name)
+    if file_id == project["image_id"]:
+        media, disposition = "image/png", "inline"
+    else:
+        asset = request.app.state.db.get_asset(project["id"], file_id)
+        media = asset["content_type"]
+        disposition = "inline" if asset["kind"] in ("glb", "geometry_json") else "attachment"
+    return Response(
+        data,
+        media_type=media,
+        headers={
+            "Cache-Control": "private, no-store",
+            # Server-generated name only (never the uploader's filename).
+            "Content-Disposition": f'{disposition}; filename="{Path(name).name}"',
+        },
+    )
 
 
 # --- bounded uploads ------------------------------------------------------
@@ -316,6 +428,7 @@ async def upload_scan(
     version: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
 ) -> ScanResponse:
     ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    request.app.state.limits.upload(request, project["id"])
     if ctype not in {
         "",
         "application/octet-stream",
@@ -337,7 +450,15 @@ async def upload_scan(
         return ScanResponse(plan=plan, version=saved, issues=output_issues(plan), warnings=plan.scan.warnings)
 
     response.headers["Cache-Control"] = "private, no-store"
-    return await run_in_threadpool(convert_and_save)
+    result = await run_in_threadpool(convert_and_save)
+    request.app.state.audit.record(
+        "scan.import",
+        request=request,
+        project_id=project["id"],
+        format=result.plan.scan.format,
+        bytes=len(data),
+    )
+    return result
 
 
 @router.put("/projects/{project_id}/image", response_model=ImageInfo)
@@ -346,6 +467,7 @@ async def upload_image(
 ) -> ImageInfo:
     s: Settings = request.app.state.settings
     project = await run_in_threadpool(require_project, project_id, request, x_edit_token)
+    request.app.state.limits.upload(request, project["id"])
     ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if ctype not in ALLOWED_CONTENT_TYPES:
         raise ApiError(415, "UNSUPPORTED_TYPE", "僅支援 PNG、JPEG 或 WebP 圖片。")
@@ -353,7 +475,7 @@ async def upload_image(
     prepared = await run_in_threadpool(
         normalize_image, data, max_pixels=s.max_image_pixels, max_edge=s.max_image_edge
     )
-    image_id = secrets.token_hex(8)
+    image_id = new_id()
     storage: LocalStorage = request.app.state.storage
     db: Database = request.app.state.db
     await run_in_threadpool(storage.put, project["id"], f"{image_id}.png", prepared.png)
@@ -366,15 +488,14 @@ async def upload_image(
         raise
     if old:
         await run_in_threadpool(storage.delete, project["id"], f"{old}.png")
+    request.app.state.audit.record("image.upload", request=request, project_id=project["id"], bytes=len(data))
     return ImageInfo(id=image_id, width=prepared.width, height=prepared.height, sha256=prepared.sha256)
 
 
 @router.get("/projects/{project_id}/image")
 def get_image(project: Project, request: Request) -> Response:
-    if not project["image_id"]:
-        raise ApiError(404, "NO_IMAGE", "此專案尚未上傳平面圖。")
-    data = request.app.state.storage.get(project["id"], f"{project['image_id']}.png")
-    return Response(data, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+    file_id, name = _link_target(request, project, None)
+    return _file_response(request, project, file_id, name)
 
 
 # --- extraction -----------------------------------------------------------
@@ -486,6 +607,7 @@ async def _metered_raw(
     meter = request.app.state.meter
     if not request.app.state.settings.extraction_enabled:
         raise ApiError(503, "EXTRACTION_DISABLED", "影像辨識暫停服務中，您仍可手動繪製與編輯平面。")
+    request.app.state.limits.ai(request, project["id"], account_token)
     account = await run_in_threadpool(meter.require_account, account_token)
     res = await run_in_threadpool(
         meter.reserve, account, "floorplan_extract", idempotency_key=idempotency_key, ref=project["id"]
@@ -497,6 +619,13 @@ async def _metered_raw(
     except BaseException:
         meter.refund(res, "failed")  # sync on purpose: must also run when cancelled
         raise
+    request.app.state.audit.record(
+        "ai.extract",
+        request=request,
+        project_id=project["id"],
+        account_id=res.account_id if res else None,
+        cached=cached,
+    )
     if res is None:
         return raw, cached, None
     if cached:

@@ -1,9 +1,6 @@
 """Decode RoomPlan surface observations. Only read JSON members of USDZ, in memory."""
 
-import io
 import math
-import zipfile
-import zlib
 from statistics import median
 from typing import Annotated
 
@@ -11,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..errors import ApiError
 from ..plan.geometry import P, add, scale, sub
+from ..security.safezip import UnsafeArchive, json_members
 
 Scalar = Annotated[float, Field(strict=True, ge=-1000, le=1000)]
 MAX_JSON = 4 * 1024 * 1024
@@ -74,19 +72,15 @@ def read_room(data: bytes) -> CapturedRoom:
 
 
 def embedded_room(data: bytes) -> CapturedRoom:
+    """First valid CapturedRoom JSON member of a USDZ (ZIP), read in memory with zip-bomb,
+    traversal and symlink checks (:mod:`app.security.safezip`). Nothing is extracted."""
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            members = [i for i in archive.infolist() if i.filename.lower().endswith(".json")]
-            if len(members) > 32 or sum(i.file_size for i in members) > MAX_JSON:
-                raise ValueError("too much embedded data")
-            for member in members:
-                if member.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-                    continue
-                try:
-                    return read_room(archive.read(member))
-                except ValueError:
-                    continue
-    except (zipfile.BadZipFile, ValueError, RuntimeError, EOFError, zlib.error, OSError):
+        for blob in json_members(data, max_members=32, max_total=MAX_JSON):
+            try:
+                return read_room(blob)
+            except ValueError:
+                continue
+    except UnsafeArchive:
         pass
     raise ApiError(
         422, "SCAN_UNSUPPORTED", "無法讀取 USDZ 內的房間資料，請另外匯出 RoomPlan CapturedRoom JSON。"

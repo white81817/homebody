@@ -1,6 +1,9 @@
 """Run a model-generated Blender script in a constrained subprocess.
 
-Only when ``BLENDER_BIN`` is configured; otherwise scripts are stored, not run.
+Only when ``BLENDER_BIN`` is configured — and, with ``APP_ENV=production``, only
+when ``BLENDER_SANDBOX`` declares the external isolation (container/microVM);
+otherwise scripts are stored, not run. Uploaded ``.blend`` files are never
+accepted: the only .blend files are the ones this runner writes.
 
 Model-generated code is untrusted. Layers (defence in depth, NOT a security
 boundary on its own — production should additionally run Blender in a
@@ -30,6 +33,8 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+
+from ..security.subproc import scrubbed_env, with_limits
 
 log = logging.getLogger(__name__)
 
@@ -76,12 +81,6 @@ def screen_script(source: str) -> None:
         raise ScriptRejected(f"forbidden construct: {m.group(0).strip()[:40]}")
 
 
-def _with_limits(cmd: list[str], cpu_s: int, max_bytes: int) -> list[str]:
-    """Apply RLIMIT_CPU / RLIMIT_FSIZE via the shell (preexec_fn is unsafe from worker threads)."""
-    blocks = max(1, max_bytes // 512)  # POSIX sh: 512-byte blocks (bash non-POSIX: 1024 → laxer)
-    return ["/bin/sh", "-c", f'ulimit -t {cpu_s} && ulimit -f {blocks} && exec "$@"', "blender", *cmd]
-
-
 def run_blender(
     blender_bin: Path,
     source: str,
@@ -114,10 +113,10 @@ def run_blender(
             str(glb),
             str(blend),
         ]
-        cmd = _with_limits(cmd, int(timeout_s) + 5, max_output_bytes)
+        cmd = with_limits(cmd, int(timeout_s) + 5, max_output_bytes, "blender")
         if deny_network and sys.platform == "darwin" and Path("/usr/bin/sandbox-exec").exists():
             cmd = ["/usr/bin/sandbox-exec", "-p", SANDBOX_PROFILE, *cmd]
-        env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": tmp, "TMPDIR": tmp, "LANG": "C.UTF-8"}
+        env = scrubbed_env(tmp)
         proc = subprocess.Popen(
             cmd,
             cwd=tmp,

@@ -57,8 +57,12 @@ class AssetWriter:
         if not await run_in_threadpool(self.runner.db.project_exists, self.project_id):
             raise ApiError(410, "PROJECT_DELETED", "專案已刪除。")
         ctype, ext = CONTENT_TYPES[kind]
-        asset_id = "ast_" + secrets.token_hex(8)
+        asset_id = "ast_" + secrets.token_hex(16)
         await run_in_threadpool(self.runner.storage.put, self.project_id, f"{asset_id}.{ext}", data)
+        if not await run_in_threadpool(self.runner.db.project_exists, self.project_id):
+            # Deleted while we were writing: don't leave an orphan file behind.
+            await run_in_threadpool(self.runner.storage.delete_project, self.project_id)
+            raise ApiError(410, "PROJECT_DELETED", "專案已刪除。")
         await run_in_threadpool(
             self.runner.db.add_asset,
             {
@@ -116,7 +120,7 @@ async def _store_outputs(
         await writer.put("blender_script", parsed.blender_script.encode())
         blender = "stored"
         st = runner.settings
-        if blender_available(st.blender_bin):
+        if st.blender_allowed and blender_available(st.blender_bin):
             result = await run_in_threadpool(
                 run_blender,
                 st.blender_bin,  # type: ignore[arg-type]

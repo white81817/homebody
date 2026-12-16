@@ -58,6 +58,10 @@ TS_MODELS = [
     api.CheckoutRequestBody,
     api.CheckoutResponse,
     api.OrderResponse,
+    api.SignedLinkRequest,
+    api.SignedLinkResponse,
+    api.RotateTokenResponse,
+    api.PrivacyResponse,
 ]
 
 

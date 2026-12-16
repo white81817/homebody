@@ -292,3 +292,35 @@ class Model3DRequest(Model):
     """Send the project's floor plan image along with the plan JSON."""
     plan: PlanV1 | None = None
     """Optional unsaved draft (e.g. straight from /extract) to model instead of the saved plan."""
+
+
+# --- security / privacy (docs/SECURITY.md) ---------------------------------------
+
+
+class SignedLinkRequest(Model):
+    asset_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")] | None = None
+    """Omit for the project's floor plan image."""
+
+
+class SignedLinkResponse(Model):
+    url: str
+    """Relative, short-lived download URL bound to this project + file; no header needed."""
+    expires_at: int
+    """Unix seconds."""
+
+
+class RotateTokenResponse(Model):
+    edit_token: str
+    """The new token; the previous one (and links signed for it) stop working immediately."""
+
+
+class PrivacyResponse(Model):
+    lang: Literal["zh-TW"] = "zh-TW"
+    version: str
+    retention_days: int
+    """Inactive projects without an account are deleted after this many days."""
+    account_retention_days: int
+    ai_providers: list[str]
+    """Providers that may receive uploads with the current server configuration."""
+    markdown: str
+    """The full notice (docs/PRIVACY_zh-TW.md)."""

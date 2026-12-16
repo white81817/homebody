@@ -3,6 +3,10 @@
 The model reports *observations only*: wall centrelines, opening jambs, label
 anchors and dimension strings verbatim. All metric conversion happens in
 deterministic code (:mod:`app.plan.postprocess`).
+
+Model output is untrusted (prompt injection via text printed on an uploaded
+plan): unknown keys are ignored, numbers are range-checked, and every text
+field is sanitised and length-capped (:mod:`app.security.sanitize`).
 """
 
 from __future__ import annotations
@@ -10,6 +14,8 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from ..security.sanitize import SafeName, SafeText
 
 Coord = Annotated[float, Field(ge=-100_000, le=100_000)]
 
@@ -47,14 +53,14 @@ class RawOpening(_M):
 
 
 class RawRoom(_M):
-    name: Annotated[str, Field(min_length=1, max_length=40)]
+    name: Annotated[SafeName(40), Field(min_length=1, max_length=40)]
     """Room label verbatim, e.g. 主臥室, 客廳, 衛浴."""
     label_at: XY
     area_ping: Annotated[float, Field(ge=0, le=10_000)] | None = None
 
 
 class RawDimension(_M):
-    text: Annotated[str, Field(min_length=1, max_length=40)]
+    text: Annotated[SafeName(40), Field(min_length=1, max_length=40)]
     """Dimension string verbatim, e.g. "3,600", "360", "3.6M"."""
     a: XY
     """Extension-line endpoint (tick) at one end of the measured span."""
@@ -72,7 +78,7 @@ class RawExtraction(_M):
     rooms: Annotated[list[RawRoom], Field(max_length=200)] = Field(default_factory=list)
     dimensions: Annotated[list[RawDimension], Field(max_length=300)] = Field(default_factory=list)
     columns: Annotated[list[RawColumn], Field(max_length=200)] = Field(default_factory=list)
-    notes: Annotated[str, Field(max_length=2000)] | None = None
+    notes: Annotated[SafeText(2000), Field(max_length=2000)] | None = None
 
 
 def bounds_errors(raw: RawExtraction, width: int, height: int) -> list[str]:

@@ -60,8 +60,6 @@ def install(app: FastAPI) -> None:
         request.state.request_id = uuid.uuid4().hex
         response = await call_next(request)
         response.headers["X-Request-Id"] = request.state.request_id
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
         return response
 
     @app.exception_handler(ApiError)
@@ -91,8 +89,12 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):
-        code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}.get(exc.status_code, "HTTP_ERROR")
-        msg = {404: "找不到資源。", 405: "不支援此操作。"}.get(exc.status_code, "請求錯誤。")
+        code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 413: "BODY_TOO_LARGE"}.get(
+            exc.status_code, "HTTP_ERROR"
+        )
+        msg = {404: "找不到資源。", 405: "不支援此操作。", 413: "資料過大。"}.get(
+            exc.status_code, "請求錯誤。"
+        )
         return error_response(request, exc.status_code, code, msg)
 
     @app.exception_handler(Exception)

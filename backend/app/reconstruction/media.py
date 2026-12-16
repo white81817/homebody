@@ -6,6 +6,15 @@ JPEG for the provider. Videos need ffmpeg/ffprobe (``FFMPEG_BIN``,
 ``FFPROBE_BIN``); without them only photos are accepted. Keyframes are sampled
 evenly over the clip (deterministic), not by scene detection. Nothing is kept
 on disk after the job is queued.
+
+Video privacy and hardening: the container is chosen by magic bytes and forced
+with ``-f`` (no format probing, so playlists/concat scripts are never parsed),
+``-protocol_whitelist file`` stops any network or nested-file access, only the
+first video stream is decoded (``-map 0:v:0``; audio, subtitles, data streams,
+chapters and container metadata such as GPS ``©xyz`` atoms are dropped with
+``-an -sn -dn -map_metadata -1 -map_chapters -1``), the tools run with a
+scrubbed environment and CPU/file-size limits, and every extracted frame is
+re-encoded through :func:`app.images.normalize_image` (pixels only).
 """
 
 from __future__ import annotations
@@ -21,11 +30,13 @@ from PIL import Image
 
 from ..errors import ApiError
 from ..images import PreparedImage, normalize_image
+from ..security.sniff import sniff
+from ..security.subproc import scrubbed_env, with_limits
 from .base import Frame
 
 VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-m4v"}
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
-_VIDEO_MAGIC = (b"ftyp", b"\x1a\x45\xdf\xa3")  # ISO-BMFF (mp4/mov) at offset 4, Matroska/WebM at 0
+DEMUXERS = {"mp4": "mov", "webm": "matroska"}  # sniffed kind → forced ffmpeg demuxer
 
 
 def ffmpeg_available(ffmpeg_bin: str, ffprobe_bin: str) -> bool:
@@ -46,20 +57,28 @@ def photo_frames(blobs: list[bytes], *, max_pixels: int, max_edge: int) -> list[
 
 
 def looks_like_video(data: bytes) -> bool:
-    return data[4:8] == _VIDEO_MAGIC[0] or data.startswith(_VIDEO_MAGIC[1])
+    return sniff(data) in DEMUXERS
+
+
+def _input_args(demuxer: str, path: Path) -> list[str]:
+    return ["-protocol_whitelist", "file", "-f", demuxer, "-i", str(path)]
 
 
 def _bad_video() -> ApiError:
     return ApiError(422, "VIDEO_UNREADABLE", "無法讀取影片，請改用 MP4/MOV 重新錄製或上傳照片。")
 
 
-def probe_duration(ffprobe_bin: str, path: Path) -> float:
+def probe_duration(ffprobe_bin: str, path: Path, demuxer: str = "mov") -> float:
+    cmd = [ffprobe_bin, "-v", "error", "-show_entries", "format=duration", "-of", "json"]
+    cmd += _input_args(demuxer, path)
     try:
         out = subprocess.run(
-            [ffprobe_bin, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
+            with_limits(cmd, 30, 1024 * 1024, "ffprobe"),
             capture_output=True,
             timeout=30,
             check=True,
+            env=scrubbed_env(str(path.parent)),
+            cwd=path.parent,
         ).stdout
         return float(json.loads(out)["format"]["duration"])
     except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as e:
@@ -78,33 +97,30 @@ def video_frames(
 ) -> tuple[list[Frame], float]:
     if not ffmpeg_available(ffmpeg_bin, ffprobe_bin):
         raise ApiError(415, "VIDEO_UNSUPPORTED", "此伺服器未啟用影片處理，請改上傳多張照片。")
-    if not looks_like_video(data):
+    demuxer = DEMUXERS.get(sniff(data) or "")
+    if demuxer is None:
         raise _bad_video()
+    ffmpeg = shutil.which(ffmpeg_bin) or ffmpeg_bin
+    ffprobe = shutil.which(ffprobe_bin) or ffprobe_bin
     with tempfile.TemporaryDirectory(prefix="hb-video-") as tmp:
-        src = Path(tmp) / "input.bin"
+        src = Path(tmp) / "input.bin"  # server-chosen name, never the upload's filename
         src.write_bytes(data)
-        duration = probe_duration(ffprobe_bin, src)
+        duration = probe_duration(ffprobe, src, demuxer)
         if not 0 < duration <= max_seconds:
             raise ApiError(413, "VIDEO_TOO_LONG", f"影片長度需在 {max_seconds:g} 秒以內，請剪短後再上傳。")
         rate = count / duration
         try:
+            cmd = [ffmpeg, "-v", "error", "-nostdin", *_input_args(demuxer, src)]
+            cmd += ["-map", "0:v:0", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"]
+            cmd += ["-vf", f"fps={rate:.6f},scale='min({max_edge},iw)':-2", "-frames:v", str(count)]
+            cmd += ["-fflags", "+bitexact", "-flags:v", "+bitexact", str(Path(tmp) / "f%03d.png")]
             subprocess.run(
-                [
-                    ffmpeg_bin,
-                    "-v",
-                    "error",
-                    "-nostdin",
-                    "-i",
-                    str(src),
-                    "-vf",
-                    f"fps={rate:.6f},scale='min({max_edge},iw)':-2",
-                    "-frames:v",
-                    str(count),
-                    str(Path(tmp) / "f%03d.png"),
-                ],
+                with_limits(cmd, 120, 256 * 1024 * 1024, "ffmpeg"),
                 capture_output=True,
                 timeout=120,
                 check=True,
+                env=scrubbed_env(tmp),
+                cwd=tmp,
             )
         except (subprocess.SubprocessError, OSError) as e:
             raise _bad_video() from e

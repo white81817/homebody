@@ -8,6 +8,7 @@ from ..plan import schema as s
 from ..plan.geometry import P, add, dot, scale, sub
 from ..plan.postprocess import build_walls, derive_rooms, finish_openings, host_opening, mm_pt
 from ..plan.rectify import WorkWall
+from ..security.sniff import sniff
 from .mesh import glb_triangles, obj_triangles, slice_walls
 from .roomplan import embedded_room, read_room
 
@@ -103,15 +104,21 @@ def _build(data: bytes, fmt: str, current: s.PlanV1, now: str) -> s.PlanV1:
     )
 
 
+FORMATS = {"glb": "glb", "obj": "obj", "zip": "usdz", "json": "roomplan"}
+
+
 def import_scan(data: bytes, current: s.PlanV1, now: str) -> s.PlanV1:
+    """Dispatch on magic bytes only (never the extension or Content-Type)."""
+    kind = sniff(data)
+    if kind in ("blend", "compressed"):
+        raise ApiError(
+            415, "BLEND_NOT_ACCEPTED", "不接受 .blend 或壓縮檔，請匯出 GLB、OBJ、USDZ 或 RoomPlan JSON。"
+        )
     try:
-        if data.startswith(b"glTF"):
-            return _build(data, "glb", current, now)
-        if data.lstrip().startswith((b"#", b"v ", b"mtllib ", b"o ", b"g ", b"s ")):
-            return _build(data, "obj", current, now)
-        if data.startswith(b"PK"):
-            return _build(data, "usdz", current, now)
-        return _build(data, "roomplan", current, now)
+        fmt = FORMATS.get(kind or "")
+        if fmt is None:
+            raise ValueError("unrecognised scan content")
+        return _build(data, fmt, current, now)
     except (
         ValueError,
         ArithmeticError,

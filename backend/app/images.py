@@ -1,9 +1,14 @@
 """Upload normalisation: one raster used for display, inference and calibration.
 
 sniff magic → header-only size check (decoded-pixel cap) → single frame →
-EXIF orientation → flatten alpha on white → RGB → downscale to ``max_edge`` →
-re-encode PNG without metadata. The SHA-256 is over decoded pixels, so it is
-stable across re-encodes and independent of the uploaded container.
+EXIF orientation → embedded ICC profile converted to sRGB → flatten alpha on
+white → RGB → downscale to ``max_edge`` → copy pixels into a fresh image →
+re-encode PNG. The SHA-256 is over decoded pixels, so it is stable across
+re-encodes and independent of the uploaded container.
+
+Privacy: only pixels survive. EXIF (incl. GPS, camera serial, timestamps),
+XMP, IPTC, ICC profiles, PNG text chunks and comments are dropped before
+anything is stored or sent to an AI provider (tests/test_privacy_media.py).
 """
 
 from __future__ import annotations
@@ -13,7 +18,7 @@ import io
 import warnings
 from dataclasses import dataclass
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 MAGIC = {
     b"\x89PNG\r\n\x1a\n": "png",
@@ -52,6 +57,20 @@ def pixel_sha256(img: Image.Image) -> str:
     return h.hexdigest()
 
 
+def _to_srgb(img: Image.Image) -> Image.Image:
+    """Apply an embedded ICC profile (so dropping it keeps colours); best effort."""
+    icc = img.info.get("icc_profile")
+    if not icc or img.mode not in ("RGB", "RGBA", "CMYK", "L"):
+        return img
+    try:
+        src = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+        out_mode = "RGBA" if img.mode == "RGBA" else "RGB"
+        converted = ImageCms.profileToProfile(img, src, ImageCms.createProfile("sRGB"), outputMode=out_mode)
+        return converted or img
+    except (ImageCms.PyCMSError, OSError, ValueError):
+        return img
+
+
 def normalize_image(data: bytes, *, max_pixels: int, max_edge: int) -> PreparedImage:
     kind = sniff(data)
     if kind is None:
@@ -59,7 +78,7 @@ def normalize_image(data: bytes, *, max_pixels: int, max_edge: int) -> PreparedI
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            img = Image.open(io.BytesIO(data))
+            img = Image.open(io.BytesIO(data), formats=[kind.upper()])
             if img.width * img.height > max_pixels:
                 raise ImageRejected("IMAGE_TOO_LARGE", "圖片解析度過高，請縮小後再上傳。")
             if getattr(img, "n_frames", 1) > 1:
@@ -73,6 +92,7 @@ def normalize_image(data: bytes, *, max_pixels: int, max_edge: int) -> PreparedI
         raise ImageRejected("IMAGE_UNREADABLE", "圖片檔案無法讀取，請重新匯出後再上傳。") from e
 
     img = ImageOps.exif_transpose(img)
+    img = _to_srgb(img)
     if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
         rgba = img.convert("RGBA")
         bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))

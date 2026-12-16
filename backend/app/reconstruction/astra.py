@@ -57,6 +57,7 @@ class OpenAIAstraReconstructionProvider:
             "instructions": SYSTEM_PROMPT,
             "input": [{"role": "user", "content": content}],
             "max_output_tokens": self.max_tokens,
+            "store": False,  # don't keep the response (and its images) for later retrieval
             "text": {
                 "format": {
                     "type": "json_schema",

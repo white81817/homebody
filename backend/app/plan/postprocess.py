@@ -1,0 +1,393 @@
+"""RawExtraction (pixels) → PlanV1 draft (millimetres) + warnings.
+
+Pure and deterministic. Steps (docs/MVP_PLAN.md §3.2):
+scale → px→mm with a fixed origin → rectify walls → host openings →
+bounded-face rooms + labels → annotations → validate.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+import statistics
+from dataclasses import dataclass
+
+from ..vision.raw import RawExtraction
+from . import schema as s
+from .geometry import P, cross, dot, point_in_polygon, signed_area, sub, unit
+from .rectify import FinalWall, WorkWall, rectify
+from .rooms import GraphWall, find_faces
+from .roomtypes import room_type_for
+from .scale import estimate_scale
+
+PING_M2 = 3.3058
+OPENING_MAX_ANGLE_DEG = 10.0
+OPENING_END_TOL_MM = 50.0
+AREA_MISMATCH_TOL = 0.2
+
+
+@dataclass
+class Calibration:
+    a: tuple[float, float]
+    b: tuple[float, float]
+    length_mm: float
+
+
+@dataclass
+class PostprocessResult:
+    plan: s.PlanV1
+    origin_px: tuple[float, float]
+
+
+def _round10(v: float) -> int:
+    return round(v / 10.0) * 10
+
+
+def _opening_defaults(o_type: str, label: str | None, defaults: s.Defaults) -> tuple[int, int]:
+    """(height, sill) — always recorded as assumed."""
+    if o_type == "window":
+        if label and "落地" in label:
+            return defaults.door_height, 0
+        return 1400, 900
+    return defaults.door_height, 0
+
+
+def _side_of(wall: FinalWall, p: P) -> str:
+    d = sub(wall.b, wall.a)
+    return "left" if cross(d, sub(p, wall.a)) < 0 else "right"
+
+
+def _host_opening(walls: list[FinalWall], ja: P, jb: P) -> tuple[FinalWall, float, float] | None:
+    """Both jambs onto the same finite wall. Returns (wall, t_lo, t_hi)."""
+    od = sub(jb, ja)
+    if math.hypot(*od) < 1:
+        return None
+    od_u = unit(od)
+    sin_max = math.sin(math.radians(OPENING_MAX_ANGLE_DEG))
+    best: tuple[float, FinalWall, float, float] | None = None
+    for w in walls:
+        wd = sub(w.b, w.a)
+        wl = math.hypot(*wd)
+        du = (wd[0] / wl, wd[1] / wl)
+        if abs(cross(du, od_u)) > sin_max:
+            continue
+        ta, tb = dot(sub(ja, w.a), du), dot(sub(jb, w.a), du)
+        pa, pb = abs(cross(du, sub(ja, w.a))), abs(cross(du, sub(jb, w.a)))
+        lim = w.thickness / 2 + 100
+        if pa > lim or pb > lim:
+            continue
+        lo, hi = min(ta, tb), max(ta, tb)
+        if lo < -OPENING_END_TOL_MM or hi > wl + OPENING_END_TOL_MM:
+            continue
+        score = pa + pb
+        if best is None or score < best[0]:
+            best = (score, w, max(0.0, lo), min(wl, hi))
+    if best is None:
+        return None
+    return best[1], best[2], best[3]
+
+
+def postprocess(
+    raw: RawExtraction,
+    *,
+    image_width: int,
+    image_height: int,
+    image_id: str,
+    image_sha256: str,
+    provider: str,
+    model: str,
+    prompt_version: str,
+    plan_id: str,
+    name: str,
+    created_at: str,
+    now: str,
+    defaults: s.Defaults | None = None,
+    calibration: Calibration | None = None,
+    units: str | None = None,
+    origin_px: tuple[float, float] | None = None,
+) -> PostprocessResult:
+    defaults = defaults or s.Defaults()
+    warnings: list[s.PlanWarning] = []
+
+    def warn(code: str, message: str, refs: list[str] | None = None) -> None:
+        warnings.append(s.PlanWarning(code=code, message=message, refs=refs or []))
+
+    # ---- origin & scale ---------------------------------------------------
+    wall_pts = [p for w in raw.walls for p in (w.a.t(), w.b.t())]
+    if origin_px is None:
+        if wall_pts:
+            origin_px = (min(p[0] for p in wall_pts), min(p[1] for p in wall_pts))
+        else:
+            origin_px = (0.0, 0.0)
+        origin_px = (round(origin_px[0], 2), round(origin_px[1], 2))
+    if wall_pts:
+        extent_px = max(
+            max(p[0] for p in wall_pts) - min(p[0] for p in wall_pts),
+            max(p[1] for p in wall_pts) - min(p[1] for p in wall_pts),
+        )
+    else:
+        extent_px = float(max(image_width, image_height))
+    ext = [w.thickness_px for w in raw.walls if w.kind == "exterior"] or [w.thickness_px for w in raw.walls]
+    hint = units or (raw.units_hint if raw.units_hint != "unknown" else None)
+    sc = estimate_scale(
+        [(d.text, d.a.t(), d.b.t()) for d in raw.dimensions],
+        plan_extent_px=extent_px,
+        units_hint=hint,
+        exterior_thickness_px=statistics.median(ext) if ext else None,
+        calibration=(calibration.a, calibration.b, calibration.length_mm) if calibration else None,
+    )
+    for code, msg in sc.warnings:
+        warn(code, msg)
+    k = sc.mm_per_px
+    ox, oy = origin_px
+
+    def mm(p: tuple[float, float]) -> P:
+        return ((p[0] - ox) * k, (p[1] - oy) * k)
+
+    def mm_pt(p: P) -> s.Pt:
+        return s.Pt(x=round(p[0]), y=round(p[1]))
+
+    # ---- walls ------------------------------------------------------------
+    openings_mm = [(mm(o.a.t()), mm(o.b.t())) for o in raw.openings]
+    work = [
+        WorkWall(
+            a=mm(w.a.t()),
+            b=mm(w.b.t()),
+            t=max(50.0, min(600.0, w.thickness_px * k)),
+            kind=w.kind,
+        )
+        for w in raw.walls
+    ]
+    rect = rectify(work, openings_mm)
+    if rect.short_dropped:
+        warn("WALL_TOO_SHORT", f"已忽略 {rect.short_dropped} 段過短（< 100 mm）的牆。")
+    if rect.angled:
+        warn(
+            "ANGLED_WALL",
+            "偵測到斜牆；試行版僅支援正交平面，斜牆的立面與尺寸請特別確認。",
+            rect.angled[:50],
+        )
+    walls = [
+        s.Wall(
+            id=w.id,
+            a=s.Pt(x=w.a[0], y=w.a[1]),
+            b=s.Pt(x=w.b[0], y=w.b[1]),
+            thickness=w.thickness,
+            kind=w.kind,  # type: ignore[arg-type]
+        )
+        for w in rect.walls
+    ]
+    wall_index = {w.id: i for i, w in enumerate(rect.walls)}
+
+    # ---- openings ---------------------------------------------------------
+    placed: list[tuple[int, int, s.Opening]] = []
+    unplaced: list[s.UnplacedOpening] = []
+    for ro, (ja, jb) in zip(raw.openings, openings_mm, strict=True):
+        hosted = _host_opening(rect.walls, ja, jb)
+        if hosted is None:
+            unplaced.append(
+                s.UnplacedOpening(
+                    type=ro.type,
+                    a_px=s.PxPoint(x=ro.a.x, y=ro.a.y),
+                    b_px=s.PxPoint(x=ro.b.x, y=ro.b.y),
+                    label=ro.label,
+                )
+            )
+            continue
+        wall, lo, hi = hosted
+        offset = _round10(lo)
+        end = _round10(hi)
+        wl = math.dist(wall.a, wall.b)
+        end = min(end, math.floor(wl))
+        if end - offset <= 0:
+            unplaced.append(
+                s.UnplacedOpening(
+                    type=ro.type,
+                    a_px=s.PxPoint(x=ro.a.x, y=ro.a.y),
+                    b_px=s.PxPoint(x=ro.b.x, y=ro.b.y),
+                    label=ro.label,
+                )
+            )
+            continue
+        height, sill = _opening_defaults(ro.type, ro.label, defaults)
+        swing = None
+        if ro.type == "door" and ro.hinge_at is not None and ro.swing_toward is not None:
+            du = unit(sub(wall.b, wall.a))
+            th = dot(sub(mm(ro.hinge_at.t()), wall.a), du)
+            hinge = "a" if abs(th - offset) <= abs(th - end) else "b"
+            swing = s.Swing(hinge=hinge, side=_side_of(wall, mm(ro.swing_toward.t())))
+        placed.append(
+            (
+                wall_index[wall.id],
+                offset,
+                s.Opening(
+                    id="tmp",
+                    wall_id=wall.id,
+                    type=ro.type,
+                    offset=offset,
+                    width=end - offset,
+                    height=height,
+                    sill=sill,
+                    swing=swing,
+                    label=ro.label,
+                    assumed=["height", "sill"],
+                ),
+            )
+        )
+    placed.sort(key=lambda t: (t[0], t[1]))
+    openings: list[s.Opening] = []
+    for i, (_, _, o) in enumerate(placed):
+        openings.append(o.model_copy(update={"id": f"o{i + 1}"}))
+    if unplaced:
+        warn(
+            "OPENING_UNATTACHED",
+            f"有 {len(unplaced)} 個門窗無法對應到牆上，請手動指定所在的牆。",
+        )
+    by_wall: dict[str, list[s.Opening]] = {}
+    for o in openings:
+        by_wall.setdefault(o.wall_id, []).append(o)
+    for wid, os_ in by_wall.items():
+        os_.sort(key=lambda o: o.offset)
+        for prev, nxt in itertools.pairwise(os_):
+            if nxt.offset < prev.offset + prev.width:
+                warn("OPENING_OVERLAP", f"牆 {wid} 上的門窗互相重疊。", [prev.id, nxt.id])
+
+    # ---- rooms ------------------------------------------------------------
+    faces = find_faces([GraphWall(id=w.id, a=w.a, b=w.b, thickness=w.thickness) for w in rect.walls])
+    if faces.dangling_wall_ids:
+        warn(
+            "DANGLING_WALL",
+            "部分牆段沒有圍成封閉空間（未計入房間），請確認是否有缺口。",
+            faces.dangling_wall_ids[:50],
+        )
+    labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
+    used_labels: set[int] = set()
+    room_drafts = []
+    for f in faces.faces:
+        if f.collapsed:
+            warn("COLLAPSED_ROOM", "有空間過窄，扣除牆厚後無法形成房間，請確認牆的位置。", f.wall_ids[:50])
+            continue
+        center = [(float(x), float(y)) for x, y in f.centerline]
+        mine = [
+            i
+            for i, (_, at) in enumerate(labels)
+            if i not in used_labels and (point_in_polygon(at, f.clear) or point_in_polygon(at, center))
+        ]
+        used_labels.update(mine)
+        room_drafts.append((f, mine))
+
+    rooms: list[s.Room] = []
+    drafts_sorted = []
+    for f, mine in room_drafts:
+        if mine:
+            anchor = labels[mine[0]][1]
+        else:
+            xs = [p[0] for p in f.clear]
+            ys = [p[1] for p in f.clear]
+            anchor = (sum(xs) / len(xs), sum(ys) / len(ys))
+        drafts_sorted.append(((anchor[1], anchor[0]), f, mine, anchor))
+    drafts_sorted.sort(key=lambda t: t[0])
+    for i, (_, f, mine, anchor) in enumerate(drafts_sorted):
+        rid = f"r{i + 1}"
+        if mine:
+            names = [labels[j][0].name.strip() for j in mine]
+            name_ = "/".join(dict.fromkeys(names))[:40]
+            pings = [labels[j][0].area_ping for j in mine if labels[j][0].area_ping is not None]
+            area_ping = round(sum(pings), 2) if pings else None
+            rtype = room_type_for(names[0])
+        else:
+            name_, area_ping, rtype = "未命名空間", None, "other"
+            warn("UNLABELED_ROOM", "有一個空間沒有名稱，請命名或確認是否為多餘的牆。", [rid])
+        clear_m2 = signed_area(f.clear) / 1e6
+        if area_ping and clear_m2 > 0:
+            printed_m2 = area_ping * PING_M2
+            if abs(clear_m2 / printed_m2 - 1) > AREA_MISMATCH_TOL:
+                warn(
+                    "AREA_MISMATCH",
+                    f"「{name_}」計算面積 {clear_m2 / PING_M2:.1f} 坪與圖面標示 {area_ping:g} 坪差異較大"
+                    "（標示坪數可能含牆厚或公設，僅供參考）。",
+                    [rid],
+                )
+        rooms.append(
+            s.Room(
+                id=rid,
+                name=name_,
+                type=rtype,  # type: ignore[arg-type]
+                polygon=[s.Pt(x=int(p[0]), y=int(p[1])) for p in f.clear],
+                edges=[
+                    s.RoomEdge(wall_id=e.wall_id, side=e.side) if e else None  # type: ignore[arg-type]
+                    for e in f.clear_edges
+                ],
+                label_at=mm_pt(anchor),
+                area_ping=area_ping,
+            )
+        )
+    orphans = [labels[i][0].name for i in range(len(labels)) if i not in used_labels]
+    if orphans:
+        warn(
+            "ORPHAN_LABEL",
+            "以下名稱找不到對應的封閉空間：" + "、".join(orphans[:10]) + "。請補上缺少的牆。",
+        )
+    if not rooms:
+        warn("NO_ROOMS", "未能找到任何封閉的房間，請檢查牆是否相連。")
+
+    # ---- columns & annotations -------------------------------------------
+    columns = [
+        s.Column(id=f"c{i + 1}", polygon=[mm_pt(mm(p.t())) for p in c.polygon])
+        for i, c in enumerate(raw.columns)
+    ]
+    if columns:
+        warn(
+            "COLUMN_NOT_MODELED",
+            "偵測到柱子；試行版的立面與 3D 尚未扣除柱位，相關尺寸請現場確認。",
+            [c.id for c in columns],
+        )
+    annotations = []
+    for r in sc.readings:
+        if r.value_mm is None:
+            continue
+        measured = r.length_px * k
+        annotations.append(
+            s.DimensionAnnotation(
+                text=r.text[:40],
+                value_mm=round(r.value_mm),
+                a=mm_pt(mm(r.a)),
+                b=mm_pt(mm(r.b)),
+                axis=r.axis,
+                used_for_scale=r.inlier and sc.method == "dimension_text",
+                residual_pct=round((r.value_mm - measured) / r.value_mm * 100, 2),
+            )
+        )
+
+    plan = s.PlanV1(
+        id=plan_id,
+        name=name,
+        defaults=defaults,
+        source=s.Source(
+            image_id=image_id,
+            width_px=image_width,
+            height_px=image_height,
+            transform=s.Transform(mm_per_px=k, origin_px=s.PxPoint(x=ox, y=oy)),
+            scale_method=sc.method,
+            scale_confidence=sc.confidence,
+        ),
+        walls=walls,
+        openings=openings,
+        rooms=rooms,
+        columns=columns,
+        annotations=annotations,
+        extraction=s.Extraction(
+            provider=provider,  # type: ignore[arg-type]
+            model=model,
+            at=now,
+            image_sha256=image_sha256,
+            prompt_version=prompt_version,
+            needs_calibration=sc.needs_calibration,
+            warnings=warnings[: s.MAX_WARNINGS],
+            unplaced_openings=unplaced,
+        ),
+        meta=s.Meta(created_at=created_at, updated_at=now),
+    )
+    # Round-trip through validation so the draft is guaranteed structurally valid.
+    plan = s.PlanV1.model_validate(plan.model_dump(by_alias=True))
+    return PostprocessResult(plan=plan, origin_px=origin_px)

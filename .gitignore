@@ -27,14 +27,21 @@ Thumbs.db
 .idea/
 .vscode/settings.json
 
-# Docker volumes
-postgres_data/
-minio_data/
+# Runtime data (SQLite + uploaded plans) — never commit
+backend/data/
+data/
+
+# Private real-plan fixtures / recorded cassettes (may identify homes)
+**/fixtures/private/
+**/private-fixtures/
 
 # Renders
 renders/
 *.png
 *.exr
+# ...except committed synthetic test fixtures
+!backend/fixtures/*.png
+!frontend/e2e/fixtures/*.png
 
 # Claude Code
 .claude/

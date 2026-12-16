@@ -1,0 +1,21 @@
+{
+  "units": "mm",
+  "walls": [
+    {"a": {"x": 0, "y": 0}, "b": {"x": 4000, "y": 0}, "thicknessMm": 120, "heightMm": 2700, "confidence": 0.7},
+    {"a": {"x": 4000, "y": 0}, "b": {"x": 4000, "y": 3000}, "thicknessMm": 120, "heightMm": 2700, "confidence": 0.7},
+    {"a": {"x": 4000, "y": 3000}, "b": {"x": 0, "y": 3000}, "thicknessMm": 120, "heightMm": 2700, "confidence": 0.6},
+    {"a": {"x": 0, "y": 3000}, "b": {"x": 0, "y": 0}, "thicknessMm": 120, "heightMm": 2700, "confidence": 0.6}
+  ],
+  "openings": [
+    {"type": "window", "a": {"x": 1200, "y": 0}, "b": {"x": 2800, "y": 0}, "heightMm": 1400, "sillMm": 900, "confidence": 0.7},
+    {"type": "door", "a": {"x": 400, "y": 3000}, "b": {"x": 1300, "y": 3000}, "heightMm": 2100, "sillMm": 0, "confidence": 0.65}
+  ],
+  "rooms": [
+    {"name": "臥室", "labelAt": {"x": 2000, "y": 1500}, "widthMm": 3880, "depthMm": 2880, "heightMm": 2700, "confidence": 0.6}
+  ],
+  "boundingBox": {"widthMm": 4000, "depthMm": 3000, "heightMm": 2700},
+  "overallConfidence": 0.62,
+  "estimatedErrorMm": 150,
+  "scaleReference": "門高 2100 mm（假設）與窗台高 900 mm（假設）",
+  "warnings": ["牆厚無法由照片判斷，以 120 mm 估算。"]
+}

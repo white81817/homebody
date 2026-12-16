@@ -16,12 +16,21 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import errors
+from .api.billing import router as billing_router
 from .api.catalog import router as catalog_router
+from .api.jobs import router as jobs_router
 from .api.routes import RateLimiter, router
+from .billing.ledger import CreditStore
+from .billing.metering import Meter
+from .billing.payments import PaymentProvider, get_payment_providers
+from .billing.plans import load_config
 from .catalog import Catalog
 from .config import Settings
 from .db import Database
 from .extraction import ExtractionService
+from .jobs import JobRunner
+from .reconstruction.base import ReconstructionProvider
+from .reconstruction.registry import get_reconstruction_provider
 from .storage import LocalStorage
 from .vision.base import VisionProvider
 from .vision.registry import get_provider
@@ -45,6 +54,8 @@ def create_app(
     settings: Settings | None = None,
     *,
     provider: VisionProvider | None = None,
+    reconstruction_provider: ReconstructionProvider | None = None,
+    payment_providers: dict[str, PaymentProvider] | None = None,
     http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
@@ -56,8 +67,16 @@ def create_app(
             p = provider or get_provider(settings, client)
             app.state.provider = p
             app.state.service = ExtractionService(settings, app.state.db, p)
-            log.info("vision provider: %s (%s)", p.name, p.model)
-            yield
+            rp = reconstruction_provider or get_reconstruction_provider(settings, client)
+            app.state.reconstruction_provider = rp
+            runner = JobRunner(settings, app.state.db, app.state.storage, app.state.meter, rp)
+            app.state.jobs = runner
+            await runner.recover_interrupted()
+            log.info("vision provider: %s (%s); reconstruction: %s (%s)", p.name, p.model, rp.name, rp.model)
+            try:
+                yield
+            finally:
+                await runner.shutdown()
 
     app = FastAPI(
         title="homebody",
@@ -73,13 +92,18 @@ def create_app(
     app.state.catalog.seed()
     app.state.storage = LocalStorage(settings.data_dir / "images")
     app.state.create_limiter = RateLimiter(settings.create_projects_per_hour_per_ip, 3600)
+    app.state.account_limiter = RateLimiter(settings.create_accounts_per_hour_per_ip, 3600)
+    app.state.meter = Meter(settings, CreditStore(app.state.db), load_config(settings.entitlements_file))
+    app.state.payments = (
+        payment_providers if payment_providers is not None else get_payment_providers(settings)
+    )
 
     errors.install(app)
 
     @app.middleware("http")
     async def limit_json_body(request: Request, call_next):
         # Image and scan uploads stream with their own cap; everything else is small JSON.
-        if not request.url.path.endswith(("/image", "/scan")):
+        if not request.url.path.endswith(("/image", "/scan", "/reconstructions")):
             declared = request.headers.get("content-length")
             if declared and declared.isdigit() and int(declared) > settings.max_plan_bytes:
                 return errors.error_response(request, 413, "BODY_TOO_LARGE", "資料過大。")
@@ -90,12 +114,20 @@ def create_app(
             CORSMiddleware,
             allow_origins=settings.cors_origins,
             allow_methods=["GET", "POST", "PUT", "DELETE"],
-            allow_headers=["Content-Type", "X-Edit-Token", "X-Access-Code"],
+            allow_headers=[
+                "Content-Type",
+                "X-Edit-Token",
+                "X-Access-Code",
+                "X-Account-Token",
+                "Idempotency-Key",
+            ],
             expose_headers=["X-Request-Id", "Retry-After"],
         )
 
     app.include_router(router)
     app.include_router(catalog_router)
+    app.include_router(jobs_router)
+    app.include_router(billing_router)
 
     if settings.frontend_dist.is_dir():
         app.mount("/", SPAStaticFiles(directory=settings.frontend_dist, html=True), name="spa")

@@ -5,6 +5,9 @@ Tables
 - projects          one row per project; plan JSON + optimistic version
 - extraction_cache  raw provider output keyed by (pixel sha, provider, model, prompt)
 - usage_counters    persistent spend counters (survive restarts)
+- jobs, assets      async reconstruction / 3D model jobs and their stored files
+- accounts, credit_ledger (append-only), credit_reservations, payment_orders,
+  payment_events    wallets and credits (see app/billing)
 """
 
 from __future__ import annotations
@@ -54,7 +57,100 @@ CREATE TABLE IF NOT EXISTS usage_counters (
     count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (scope, key)
 );
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL,
+    account_id TEXT,
+    reservation_id TEXT,
+    idempotency_key TEXT,
+    plan_version INTEGER,
+    input_json TEXT NOT NULL DEFAULT '{}',
+    result_json TEXT,
+    error_code TEXT,
+    error_message TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(project_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS jobs_project ON jobs(project_id, created_at);
+CREATE INDEX IF NOT EXISTS jobs_account_status ON jobs(account_id, status);
+CREATE TABLE IF NOT EXISTS assets (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    job_id TEXT,
+    kind TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS assets_project ON assets(project_id);
+CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    plan TEXT NOT NULL DEFAULT 'free',
+    plan_expires_at TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS credit_ledger (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL,
+    delta INTEGER NOT NULL,
+    balance_after INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    feature TEXT,
+    ref TEXT,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS credit_ledger_account ON credit_ledger(account_id, seq);
+CREATE TRIGGER IF NOT EXISTS credit_ledger_no_update BEFORE UPDATE ON credit_ledger
+BEGIN SELECT RAISE(ABORT, 'credit_ledger is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS credit_ledger_no_delete BEFORE DELETE ON credit_ledger
+BEGIN SELECT RAISE(ABORT, 'credit_ledger is append-only'); END;
+CREATE TABLE IF NOT EXISTS credit_reservations (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    feature TEXT NOT NULL,
+    credits INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    ref TEXT,
+    reason TEXT,
+    created_at TEXT NOT NULL,
+    settled_at TEXT
+);
+CREATE TABLE IF NOT EXISTS payment_orders (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    product_id TEXT NOT NULL,
+    credits INTEGER NOT NULL,
+    amount_twd INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    provider_txn_id TEXT,
+    created_at TEXT NOT NULL,
+    paid_at TEXT
+);
+CREATE TABLE IF NOT EXISTS payment_events (
+    provider TEXT NOT NULL,
+    event_key TEXT NOT NULL,
+    order_id TEXT,
+    outcome TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    PRIMARY KEY (provider, event_key)
+);
 """
+
+MIGRATIONS = [
+    # (table, column, DDL) — additive only; applied when the column is missing.
+    ("projects", "account_id", "ALTER TABLE projects ADD COLUMN account_id TEXT"),
+]
+
+ACTIVE_JOB_STATES = ("queued", "running")
 
 
 class Database:
@@ -64,6 +160,10 @@ class Database:
         with self.conn() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
+            for table, column, ddl in MIGRATIONS:
+                cols = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+                if column not in cols:
+                    c.execute(ddl)
 
     @contextmanager
     def conn(self) -> Iterator[sqlite3.Connection]:
@@ -85,12 +185,14 @@ class Database:
             return False
 
     # --- projects ----------------------------------------------------------
-    def create_project(self, pid: str, name: str, token_hash: str, plan_json: str, now: str) -> None:
+    def create_project(
+        self, pid: str, name: str, token_hash: str, plan_json: str, now: str, account_id: str | None = None
+    ) -> None:
         with self.conn() as c:
             c.execute(
                 "INSERT INTO projects (id, name, edit_token_hash, version, plan_json, created_at,"
-                " updated_at) VALUES (?, ?, ?, 1, ?, ?, ?)",
-                (pid, name, token_hash, plan_json, now, now),
+                " updated_at, account_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?)",
+                (pid, name, token_hash, plan_json, now, now, account_id),
             )
 
     def get_project(self, pid: str) -> dict[str, Any] | None:
@@ -138,7 +240,11 @@ class Database:
             c.execute("BEGIN IMMEDIATE")
             cur = c.execute("DELETE FROM projects WHERE id = ?", (pid,))
             c.execute("DELETE FROM extraction_cache WHERE project_id = ?", (pid,))
-            c.execute("DELETE FROM usage_counters WHERE scope = 'project' AND key = ?", (pid,))
+            c.execute(
+                "DELETE FROM usage_counters WHERE scope IN ('project', 'recon_project') AND key = ?", (pid,)
+            )
+            c.execute("DELETE FROM assets WHERE project_id = ?", (pid,))
+            c.execute("DELETE FROM jobs WHERE project_id = ?", (pid,))
             c.execute("COMMIT")
         return cur.rowcount == 1
 
@@ -163,23 +269,24 @@ class Database:
         self, project_id: str, day: str, project_limit: int, daily_limit: int
     ) -> str | None:
         """Atomically reserve one provider call. Returns the exhausted scope, or None if ok."""
+        return self.reserve_usage([("project", project_id, project_limit), ("day", day, daily_limit)])
+
+    def reserve_usage(self, limits: list[tuple[str, str, int]]) -> str | None:
+        """Atomically increment every ``(scope, key)`` counter, or none of them.
+
+        Returns the first scope whose ``limit`` is already reached, or None on success.
+        """
         with self.conn() as c:
             c.execute("BEGIN IMMEDIATE")
             try:
-                proj = c.execute(
-                    "SELECT count FROM usage_counters WHERE scope = 'project' AND key = ?",
-                    (project_id,),
-                ).fetchone()
-                if proj and proj["count"] >= project_limit:
-                    c.execute("ROLLBACK")
-                    return "project"
-                daily = c.execute(
-                    "SELECT count FROM usage_counters WHERE scope = 'day' AND key = ?", (day,)
-                ).fetchone()
-                if daily and daily["count"] >= daily_limit:
-                    c.execute("ROLLBACK")
-                    return "day"
-                for scope, key in (("project", project_id), ("day", day)):
+                for scope, key, limit in limits:
+                    row = c.execute(
+                        "SELECT count FROM usage_counters WHERE scope = ? AND key = ?", (scope, key)
+                    ).fetchone()
+                    if row and row["count"] >= limit:
+                        c.execute("ROLLBACK")
+                        return scope
+                for scope, key, _ in limits:
                     c.execute(
                         "INSERT INTO usage_counters (scope, key, count) VALUES (?, ?, 1)"
                         " ON CONFLICT(scope, key) DO UPDATE SET count = count + 1",
@@ -198,3 +305,87 @@ class Database:
                 "SELECT count FROM usage_counters WHERE scope = ? AND key = ?", (scope, key)
             ).fetchone()
         return int(row["count"]) if row else 0
+
+    # --- jobs ----------------------------------------------------------------
+    def create_job(self, job: dict[str, Any]) -> dict[str, Any]:
+        """Insert a job; with an idempotency key already used on this project, return that job."""
+        cols = ", ".join(job)
+        marks = ", ".join("?" for _ in job)
+        with self.conn() as c:
+            try:
+                c.execute(f"INSERT INTO jobs ({cols}) VALUES ({marks})", tuple(job.values()))
+            except sqlite3.IntegrityError:
+                row = c.execute(
+                    "SELECT * FROM jobs WHERE project_id = ? AND idempotency_key = ?",
+                    (job["project_id"], job.get("idempotency_key")),
+                ).fetchone()
+                if row is None:
+                    raise
+                return {**dict(row), "existing": True}
+            row = c.execute("SELECT * FROM jobs WHERE id = ?", (job["id"],)).fetchone()
+        return {**dict(row), "existing": False}
+
+    def get_job(self, project_id: str, job_id: str) -> dict[str, Any] | None:
+        with self.conn() as c:
+            row = c.execute(
+                "SELECT * FROM jobs WHERE id = ? AND project_id = ?", (job_id, project_id)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_job_by_key(self, project_id: str, key: str) -> dict[str, Any] | None:
+        with self.conn() as c:
+            row = c.execute(
+                "SELECT * FROM jobs WHERE project_id = ? AND idempotency_key = ?", (project_id, key)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def job_assets(self, job_id: str) -> list[dict[str, Any]]:
+        with self.conn() as c:
+            rows = c.execute("SELECT * FROM assets WHERE job_id = ? ORDER BY rowid", (job_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_jobs(self, project_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        with self.conn() as c:
+            rows = c.execute(
+                "SELECT * FROM jobs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?",
+                (project_id, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def update_job(self, job_id: str, now: str, *, only_if: tuple[str, ...] = (), **fields: Any) -> bool:
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        sql = f"UPDATE jobs SET {sets}, updated_at = ? WHERE id = ?"
+        args: list[Any] = [*fields.values(), now, job_id]
+        if only_if:
+            sql += f" AND status IN ({', '.join('?' for _ in only_if)})"
+            args.extend(only_if)
+        with self.conn() as c:
+            return c.execute(sql, args).rowcount == 1
+
+    def active_jobs(self, account_id: str | None = None) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM jobs WHERE status IN ('queued', 'running')"
+        args: tuple = ()
+        if account_id is not None:
+            sql += " AND account_id = ?"
+            args = (account_id,)
+        with self.conn() as c:
+            return [dict(r) for r in c.execute(sql, args).fetchall()]
+
+    # --- assets --------------------------------------------------------------
+    def add_asset(self, asset: dict[str, Any]) -> None:
+        cols = ", ".join(asset)
+        with self.conn() as c:
+            c.execute(
+                f"INSERT INTO assets ({cols}) VALUES ({', '.join('?' for _ in asset)})", tuple(asset.values())
+            )
+
+    def get_asset(self, project_id: str, asset_id: str) -> dict[str, Any] | None:
+        with self.conn() as c:
+            row = c.execute(
+                "SELECT * FROM assets WHERE id = ? AND project_id = ?", (asset_id, project_id)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def project_exists(self, pid: str) -> bool:
+        with self.conn() as c:
+            return c.execute("SELECT 1 FROM projects WHERE id = ?", (pid,)).fetchone() is not None

@@ -3,11 +3,37 @@
 
 export const PLAN_SCHEMA_ID = "homebody.plan/1" as const;
 
+export interface AccountResponse {
+  id: string;
+  plan: string;
+  planExpiresAt?: string | null;
+  balance: number;
+  entitlements: PlanEntitlements;
+  /** Credits per AI feature for this account's plan. */
+  featureCosts: Record<string, number>;
+  recent: LedgerEntry[];
+}
+
+export interface AssetInfo {
+  id: string;
+  kind: "glb" | "blend" | "blender_script" | "geometry_json";
+  contentType: string;
+  sizeBytes: number;
+  /** ``GET`` with ``X-Edit-Token`` (private, no-store). */
+  url: string;
+}
+
 export interface AssetModel {
   kind: "asset";
   url: string;
   license: "CC0" | "CC-BY";
   attribution: string;
+}
+
+export interface AssetRef {
+  id: string;
+  kind: "glb" | "blend" | "blender_script" | "geometry_json";
+  sizeBytes: number;
 }
 
 export interface CalibrationInput {
@@ -51,6 +77,31 @@ export interface CatalogPage {
   offset: number;
 }
 
+/** Credits metered for an AI call (absent when billing is disabled). */
+export interface Charge {
+  feature: string;
+  credits: number;
+  /** ``refunded`` for cache hits, replays and failures. */
+  status: "held" | "committed" | "refunded";
+  balance: number;
+}
+
+export interface CheckoutRequestBody {
+  productId: string;
+  /** payuni (default, PAYMENT_PROVIDER) | ecpay | stripe. */
+  provider?: string | null;
+}
+
+export interface CheckoutResponse {
+  orderId: string;
+  provider: string;
+  amountTwd: number;
+  method: "POST_FORM" | "REDIRECT";
+  /** Browser posts ``fields`` to this URL (hosted payment page). */
+  actionUrl: string;
+  fields: Record<string, string>;
+}
+
 export interface Column {
   id: string;
   polygon: Pt[];
@@ -65,6 +116,16 @@ export interface ConfigResponse {
   accessCodeRequired: boolean;
   retentionDays: number;
   limits: LimitsInfo;
+  reconstruction: ReconstructionConfig;
+  billingEnabled: boolean;
+}
+
+export interface CreateAccountResponse {
+  id: string;
+  /** Keep secret; send as header ``X-Account-Token``. Shown once, not recoverable. */
+  accountToken: string;
+  plan: string;
+  balance: number;
 }
 
 export interface CreateProjectRequest {
@@ -76,6 +137,30 @@ export interface CreateProjectResponse {
   /** Keep secret; send as header ``X-Edit-Token``. Not recoverable. */
   editToken: string;
   version: number;
+}
+
+/** Model 3D output vs the plan (source of truth). Mismatches never change the plan. */
+export interface CrossCheck {
+  tolerancePct: number;
+  toleranceMm: number;
+  /** Saved plan version compared against (null: an unsaved draft sent with the request). */
+  planVersion?: number | null;
+  compared: number;
+  mismatches: CrossCheckMismatch[];
+  unmatchedRooms: string[];
+  warnings: PlanWarning[];
+  ok: boolean;
+}
+
+export interface CrossCheckMismatch {
+  /** ``overall`` or ``room:<name>``. */
+  subject: string;
+  source: "geometry" | "glb";
+  dimension: "width" | "depth" | "height";
+  planMm: number;
+  modelMm: number;
+  diffMm: number;
+  diffPct: number;
 }
 
 export interface Defaults {
@@ -111,6 +196,7 @@ export interface ExtractResponse {
   issues: Issue[];
   cached: boolean;
   replayed: boolean;
+  charge?: Charge | null;
 }
 
 export interface Extraction {
@@ -163,6 +249,53 @@ export interface Issue {
   refs?: string[];
 }
 
+export interface JobError {
+  code: string;
+  message: string;
+}
+
+export interface JobResponse {
+  id: string;
+  kind: "photos_3d" | "video_3d" | "floorplan_3d";
+  status: "queued" | "running" | "succeeded" | "failed";
+  createdAt: string;
+  updatedAt: string;
+  frameCount?: number | null;
+  planVersion?: number | null;
+  result?: JobResult | null;
+  error?: JobError | null;
+  charge?: Charge | null;
+  statusUrl: string;
+}
+
+export interface JobResult {
+  /** Photo/video jobs: an editable draft (not saved; PUT it like an /extract draft). */
+  plan?: PlanV1 | null;
+  warnings?: PlanWarning[];
+  issues?: Issue[];
+  confidence?: number | null;
+  estimatedErrorMm?: number | null;
+  assets?: AssetInfo[];
+  blender?: "executed" | "stored" | "failed" | "none";
+  crossCheck?: CrossCheck | null;
+  usage?: JobUsage | null;
+}
+
+export interface JobUsage {
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+}
+
+export interface LedgerEntry {
+  seq: number;
+  delta: number;
+  balanceAfter: number;
+  kind: "grant" | "purchase" | "hold" | "refund" | "adjust";
+  feature?: string | null;
+  ref?: string | null;
+  createdAt: string;
+}
+
 export interface LimitsInfo {
   maxUploadBytes: number;
   maxImagePixels: number;
@@ -175,6 +308,13 @@ export interface LimitsInfo {
 export interface Meta {
   createdAt: string;
   updatedAt: string;
+}
+
+export interface Model3DRequest {
+  /** Send the project's floor plan image along with the plan JSON. */
+  useImage?: boolean;
+  /** Optional unsaved draft (e.g. straight from /extract) to model instead of the saved plan. */
+  plan?: PlanV1 | null;
 }
 
 export interface Opening {
@@ -194,10 +334,34 @@ export interface Opening {
   confidence?: number | null;
 }
 
+export interface OrderResponse {
+  id: string;
+  productId: string;
+  provider: string;
+  amountTwd: number;
+  credits: number;
+  status: "pending" | "paid" | "failed";
+  createdAt: string;
+  paidAt?: string | null;
+}
+
 export interface ParametricModel {
   kind: "parametric";
   primitive: "box" | "sofa" | "bed" | "shelf" | "table" | "chair" | "wardrobe" | "desk" | "lamp";
   params?: Record<string, number | boolean | string>;
+}
+
+export interface PlanEntitlements {
+  id: string;
+  nameZh: string;
+  priceTwdMonthly: number;
+  monthlyCredits: number;
+  features: ("floorplan_extract" | "photo_to_3d" | "video_to_3d" | "astra_model" | "hq_render" | "export_elevation_dxf")[];
+  costOverrides?: Record<string, number>;
+  maxConcurrentJobs?: number;
+  commercialUse?: boolean;
+  watermarkExports?: boolean;
+  estateLeads?: boolean;
 }
 
 export interface PlanV1 {
@@ -214,15 +378,35 @@ export interface PlanV1 {
   annotations?: DimensionAnnotation[];
   extraction?: Extraction | null;
   scan?: ScanInfo | null;
+  reconstruction?: ReconstructionInfo | null;
   furniture?: FurnitureInstance[] | null;
   meta: Meta;
 }
 
 export interface PlanWarning {
-  code: "SCAN_APPROXIMATE" | "WALL_THICKNESS_ASSUMED" | "SCALE_ASSUMED" | "SCALE_INCONSISTENT" | "SCALE_SINGLE_AXIS" | "UNITS_AMBIGUOUS" | "OPENING_UNATTACHED" | "OPENING_OVERLAP" | "WALL_TOO_SHORT" | "ANGLED_WALL" | "DANGLING_WALL" | "UNLABELED_ROOM" | "ORPHAN_LABEL" | "COLLAPSED_ROOM" | "AREA_MISMATCH" | "COLUMN_NOT_MODELED" | "NO_ROOMS" | "OUT_OF_IMAGE";
+  code: "SCAN_APPROXIMATE" | "WALL_THICKNESS_ASSUMED" | "SCALE_ASSUMED" | "SCALE_INCONSISTENT" | "SCALE_SINGLE_AXIS" | "UNITS_AMBIGUOUS" | "OPENING_UNATTACHED" | "OPENING_OVERLAP" | "WALL_TOO_SHORT" | "ANGLED_WALL" | "DANGLING_WALL" | "UNLABELED_ROOM" | "ORPHAN_LABEL" | "COLLAPSED_ROOM" | "AREA_MISMATCH" | "COLUMN_NOT_MODELED" | "NO_ROOMS" | "OUT_OF_IMAGE" | "RECONSTRUCTION_APPROXIMATE" | "RECONSTRUCTION_NOTE" | "LOW_CONFIDENCE" | "DEMO_RESULT" | "MODEL_DIMENSION_MISMATCH";
   /** zh-TW, shown in the UI. */
   message: string;
   refs?: string[];
+}
+
+export interface PricingResponse {
+  billingEnabled: boolean;
+  currency?: "TWD";
+  featureCosts: Record<string, number>;
+  plans: PlanEntitlements[];
+  products: Product[];
+  paymentProvider: string;
+}
+
+export interface Product {
+  id: string;
+  kind: "credits" | "subscription";
+  nameZh: string;
+  amountTwd: number;
+  credits: number;
+  plan?: string | null;
+  periodDays?: number;
 }
 
 export interface ProjectResponse {
@@ -244,6 +428,38 @@ export interface Pt {
 export interface PxPoint {
   x: number;
   y: number;
+}
+
+export interface ReconstructionConfig {
+  enabled: boolean;
+  provider: string;
+  model: string;
+  /** False when ffmpeg/ffprobe are unavailable: photos only. */
+  videoSupported: boolean;
+  /** True when BLENDER_BIN is set: model Blender scripts are executed to produce GLB/.blend. */
+  blenderEnabled: boolean;
+  maxImages: number;
+  maxVideoSeconds: number;
+  maxUploadBytes: number;
+}
+
+/** Provenance and accuracy of a photo/video → 3D reconstruction (§12, owner addition A). */
+export interface ReconstructionInfo {
+  jobId: string;
+  input: "photos" | "video";
+  provider: string;
+  model: string;
+  at: string;
+  frameCount: number;
+  /** The model's self-reported overall confidence (not a measured accuracy). */
+  confidence: number;
+  /** The model's estimate of typical dimension error; verify on site. */
+  estimatedErrorMm?: number | null;
+  /** What the metric scale was inferred from, e.g. "door height 2100 mm (assumed)". */
+  scaleReference?: string | null;
+  /** Whether the model's Blender script was run (BLENDER_BIN), only stored, failed, or absent. */
+  blender: "executed" | "stored" | "failed" | "none";
+  assets?: AssetRef[];
 }
 
 export interface Room {
@@ -278,7 +494,7 @@ export interface SaveProjectResponse {
 }
 
 export interface ScanInfo {
-  format: "roomplan" | "usdz" | "glb" | "obj";
+  format: "roomplan" | "usdz" | "glb" | "obj" | "photos" | "video";
   approximate: boolean;
   warnings?: PlanWarning[];
   unplacedOpenings?: ScanOpening[];

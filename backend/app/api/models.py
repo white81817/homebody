@@ -6,8 +6,9 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..billing.plans import PlanEntitlements, Product
 from ..catalog import CatalogItem
-from ..plan.schema import Model, PlanV1, PlanWarning, PxPoint
+from ..plan.schema import AssetKind, Model, PlanV1, PlanWarning, PxPoint
 from ..plan.validate import Issue
 
 
@@ -62,6 +63,16 @@ class ExtractRequest(Model):
     """Unit of unsuffixed dimension numbers when ambiguous. Replays stored observations."""
 
 
+class Charge(Model):
+    """Credits metered for an AI call (absent when billing is disabled)."""
+
+    feature: str
+    credits: int
+    status: Literal["held", "committed", "refunded"]
+    """``refunded`` for cache hits, replays and failures."""
+    balance: int
+
+
 class ExtractResponse(Model):
     plan: PlanV1
     """Draft only — not saved until the client PUTs it."""
@@ -70,6 +81,7 @@ class ExtractResponse(Model):
     issues: list[Issue]
     cached: bool
     replayed: bool
+    charge: Charge | None = None
 
 
 class LimitsInfo(Model):
@@ -81,6 +93,19 @@ class LimitsInfo(Model):
     extraction_timeout_s: float
 
 
+class ReconstructionConfig(Model):
+    enabled: bool
+    provider: str
+    model: str
+    video_supported: bool
+    """False when ffmpeg/ffprobe are unavailable: photos only."""
+    blender_enabled: bool
+    """True when BLENDER_BIN is set: model Blender scripts are executed to produce GLB/.blend."""
+    max_images: int
+    max_video_seconds: float
+    max_upload_bytes: int
+
+
 class ConfigResponse(Model):
     schema_id: str
     provider: str
@@ -89,6 +114,8 @@ class ConfigResponse(Model):
     access_code_required: bool
     retention_days: int
     limits: LimitsInfo
+    reconstruction: ReconstructionConfig
+    billing_enabled: bool
 
 
 class HealthResponse(Model):
@@ -112,3 +139,156 @@ class CatalogPage(Model):
 class CatalogFacets(Model):
     styles: list[str]
     categories: list[str]
+
+
+# --- accounts / credits / payments -----------------------------------------
+
+
+class CreateAccountResponse(Model):
+    id: str
+    account_token: str
+    """Keep secret; send as header ``X-Account-Token``. Shown once, not recoverable."""
+    plan: str
+    balance: int
+
+
+class LedgerEntry(Model):
+    seq: int
+    delta: int
+    balance_after: int
+    kind: Literal["grant", "purchase", "hold", "refund", "adjust"]
+    feature: str | None = None
+    ref: str | None = None
+    created_at: str
+
+
+class AccountResponse(Model):
+    id: str
+    plan: str
+    plan_expires_at: str | None = None
+    balance: int
+    entitlements: PlanEntitlements
+    feature_costs: dict[str, int]
+    """Credits per AI feature for this account's plan."""
+    recent: list[LedgerEntry]
+
+
+class PricingResponse(Model):
+    billing_enabled: bool
+    currency: Literal["TWD"] = "TWD"
+    feature_costs: dict[str, int]
+    plans: list[PlanEntitlements]
+    products: list[Product]
+    payment_provider: str
+
+
+class CheckoutRequestBody(Model):
+    product_id: Annotated[str, Field(min_length=1, max_length=40)]
+    provider: Annotated[str, Field(pattern=r"^[a-z_]{2,20}$")] | None = None
+    """payuni (default, PAYMENT_PROVIDER) | ecpay | stripe."""
+
+
+class CheckoutResponse(Model):
+    order_id: str
+    provider: str
+    amount_twd: int
+    method: Literal["POST_FORM", "REDIRECT"]
+    action_url: str
+    """Browser posts ``fields`` to this URL (hosted payment page)."""
+    fields: dict[str, str]
+
+
+class OrderResponse(Model):
+    id: str
+    product_id: str
+    provider: str
+    amount_twd: int
+    credits: int
+    status: Literal["pending", "paid", "failed"]
+    created_at: str
+    paid_at: str | None = None
+
+
+# --- reconstruction / 3D model jobs -----------------------------------------
+
+
+class AssetInfo(Model):
+    id: str
+    kind: AssetKind
+    content_type: str
+    size_bytes: int
+    url: str
+    """``GET`` with ``X-Edit-Token`` (private, no-store)."""
+
+
+class CrossCheckMismatch(Model):
+    subject: str
+    """``overall`` or ``room:<name>``."""
+    source: Literal["geometry", "glb"]
+    dimension: Literal["width", "depth", "height"]
+    plan_mm: int
+    model_mm: int
+    diff_mm: int
+    diff_pct: float
+
+
+class CrossCheck(Model):
+    """Model 3D output vs the plan (source of truth). Mismatches never change the plan."""
+
+    tolerance_pct: float
+    tolerance_mm: int
+    plan_version: int | None = None
+    """Saved plan version compared against (null: an unsaved draft sent with the request)."""
+    compared: int
+    mismatches: list[CrossCheckMismatch]
+    unmatched_rooms: list[str]
+    warnings: list[PlanWarning]
+    ok: bool
+
+
+class JobUsage(Model):
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
+class JobResult(Model):
+    plan: PlanV1 | None = None
+    """Photo/video jobs: an editable draft (not saved; PUT it like an /extract draft)."""
+    warnings: list[PlanWarning] = Field(default_factory=list)
+    issues: list[Issue] = Field(default_factory=list)
+    confidence: float | None = None
+    estimated_error_mm: int | None = None
+    assets: list[AssetInfo] = Field(default_factory=list)
+    blender: Literal["executed", "stored", "failed", "none"] = "none"
+    cross_check: CrossCheck | None = None
+    usage: JobUsage | None = None
+
+
+class JobError(Model):
+    code: str
+    message: str
+
+
+JobKind = Literal["photos_3d", "video_3d", "floorplan_3d"]
+JobStatus = Literal["queued", "running", "succeeded", "failed"]
+
+
+class JobResponse(Model):
+    id: str
+    kind: JobKind
+    status: JobStatus
+    created_at: str
+    updated_at: str
+    frame_count: int | None = None
+    plan_version: int | None = None
+    result: JobResult | None = None
+    error: JobError | None = None
+    charge: Charge | None = None
+    status_url: str
+
+
+class Model3DRequest(Model):
+    use_image: bool = True
+    """Send the project's floor plan image along with the plan JSON."""
+    plan: PlanV1 | None = None
+    """Optional unsaved draft (e.g. straight from /extract) to model instead of the saved plan."""

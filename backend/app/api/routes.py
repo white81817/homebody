@@ -25,11 +25,14 @@ from ..images import ALLOWED_CONTENT_TYPES, PreparedImage, normalize_image
 from ..plan.postprocess import Calibration, postprocess
 from ..plan.schema import SCHEMA_ID, PlanV1, empty_plan
 from ..plan.validate import output_issues
+from ..reconstruction.blender import blender_available
+from ..reconstruction.media import ffmpeg_available
 from ..scans import import_scan
 from ..storage import LocalStorage
 from ..vision.base import PROMPT_VERSION
 from ..vision.raw import RawExtraction
 from .models import (
+    Charge,
     ConfigResponse,
     CreateProjectRequest,
     CreateProjectResponse,
@@ -39,6 +42,7 @@ from .models import (
     ImageInfo,
     LimitsInfo,
     ProjectResponse,
+    ReconstructionConfig,
     SaveProjectRequest,
     SaveProjectResponse,
     ScanResponse,
@@ -133,6 +137,7 @@ def health(request: Request, response: Response) -> HealthResponse:
 def config(request: Request) -> ConfigResponse:
     s: Settings = request.app.state.settings
     p = request.app.state.provider
+    rp = request.app.state.reconstruction_provider
     return ConfigResponse(
         schema_id=SCHEMA_ID,
         provider=p.name,
@@ -148,6 +153,17 @@ def config(request: Request) -> ConfigResponse:
             daily_extraction_limit=s.daily_extraction_limit,
             extraction_timeout_s=s.extraction_timeout_s,
         ),
+        reconstruction=ReconstructionConfig(
+            enabled=s.reconstruction_enabled,
+            provider=rp.name,
+            model=rp.model,
+            video_supported=ffmpeg_available(s.ffmpeg_bin, s.ffprobe_bin),
+            blender_enabled=blender_available(s.blender_bin),
+            max_images=s.recon_max_images,
+            max_video_seconds=s.recon_max_video_seconds,
+            max_upload_bytes=s.recon_max_upload_bytes,
+        ),
+        billing_enabled=s.billing_enabled,
     )
 
 
@@ -159,6 +175,7 @@ def create_project(
     request: Request,
     body: Annotated[CreateProjectRequest | None, Body()] = None,
     x_access_code: Annotated[str | None, Header()] = None,
+    x_account_token: Annotated[str | None, Header()] = None,
 ) -> CreateProjectResponse:
     s: Settings = request.app.state.settings
     if s.access_code is not None and not (
@@ -169,11 +186,15 @@ def create_project(
     if not request.app.state.create_limiter.allow(ip):
         raise ApiError(429, "RATE_LIMITED", "建立專案過於頻繁，請稍後再試。", retry_after=600)
     body = body or CreateProjectRequest()
+    # Optional owner wallet; the project itself stays anonymous (edit token).
+    account = request.app.state.meter.authenticate(x_account_token)
     pid = secrets.token_urlsafe(12)
     token = secrets.token_urlsafe(32)
     now = now_iso()
     plan = empty_plan(pid, body.name, now)
-    request.app.state.db.create_project(pid, body.name, token_hash(token), plan.to_json(), now)
+    request.app.state.db.create_project(
+        pid, body.name, token_hash(token), plan.to_json(), now, account["id"] if account else None
+    )
     return CreateProjectResponse(id=pid, edit_token=token, version=1)
 
 
@@ -233,15 +254,16 @@ def delete_project(project: Project, request: Request) -> Response:
 # --- bounded uploads ------------------------------------------------------
 
 
-async def _upload_stream(request: Request, s: Settings):
+async def _upload_stream(request: Request, s: Settings, limit: int | None = None):
+    limit = s.max_upload_bytes if limit is None else limit
     declared = request.headers.get("content-length")
-    too_large = ApiError(413, "UPLOAD_TOO_LARGE", f"檔案超過 {s.max_upload_bytes // (1024 * 1024)} MB 上限。")
-    if declared and declared.isdigit() and (len(declared) > 20 or int(declared) > s.max_upload_bytes):
+    too_large = ApiError(413, "UPLOAD_TOO_LARGE", f"檔案超過 {limit // (1024 * 1024)} MB 上限。")
+    if declared and declared.isdigit() and (len(declared) > 20 or int(declared) > limit):
         raise too_large
     size = 0
     async for chunk in request.stream():
         size += len(chunk)
-        if size > s.max_upload_bytes:
+        if size > limit:
             raise too_large
         yield chunk
 
@@ -366,6 +388,8 @@ async def extract(
     request: Request,
     body: Annotated[ExtractRequest | None, Body()] = None,
     x_edit_token: Annotated[str | None, Header()] = None,
+    x_account_token: Annotated[str | None, Header()] = None,
+    idempotency_key: Annotated[str | None, Header()] = None,
 ) -> ExtractResponse:
     project = await run_in_threadpool(require_project, project_id, request, x_edit_token)
     if not project["image_id"]:
@@ -380,6 +404,7 @@ async def extract(
     wants_replay = body.calibration is not None or body.units is not None
 
     cached = replayed = False
+    charge: Charge | None = None
     if wants_replay and stored:
         raw = RawExtraction.model_validate(stored["raw"])
         provider_name, model = stored["provider"], stored["model"]
@@ -392,7 +417,9 @@ async def extract(
         image = PreparedImage(
             png=png, width=project["image_width"], height=project["image_height"], sha256=sha
         )
-        raw, cached = await service.get_raw(project["id"], image)
+        raw, cached, charge = await _metered_raw(
+            request, service, project, image, x_account_token, idempotency_key
+        )
         provider_name, model = service.provider.name, service.provider.model
         origin = tuple(stored["originPx"]) if stored else None
 
@@ -443,4 +470,39 @@ async def extract(
         issues=output_issues(plan),
         cached=cached,
         replayed=replayed,
+        charge=charge,
     )
+
+
+async def _metered_raw(
+    request: Request,
+    service: ExtractionService,
+    project: dict[str, Any],
+    image: PreparedImage,
+    account_token: str | None,
+    idempotency_key: str | None,
+) -> tuple[RawExtraction, bool, Charge | None]:
+    """Credits: reserve before the spend guard, refund on failure or cache hit, else commit."""
+    meter = request.app.state.meter
+    if not request.app.state.settings.extraction_enabled:
+        raise ApiError(503, "EXTRACTION_DISABLED", "影像辨識暫停服務中，您仍可手動繪製與編輯平面。")
+    account = await run_in_threadpool(meter.require_account, account_token)
+    res = await run_in_threadpool(
+        meter.reserve, account, "floorplan_extract", idempotency_key=idempotency_key, ref=project["id"]
+    )
+    if res is not None and res.existing and res.status != "held":
+        res = None  # this idempotency key was already settled: never charge twice
+    try:
+        raw, cached = await service.get_raw(project["id"], image)
+    except BaseException:
+        meter.refund(res, "failed")  # sync on purpose: must also run when cancelled
+        raise
+    if res is None:
+        return raw, cached, None
+    if cached:
+        await run_in_threadpool(meter.refund, res, "cache_hit")
+    else:
+        await run_in_threadpool(meter.commit, res)
+    status = "refunded" if cached else "committed"
+    balance = await run_in_threadpool(meter.store.balance, res.account_id)
+    return raw, cached, Charge(feature=res.feature, credits=res.credits, status=status, balance=balance)

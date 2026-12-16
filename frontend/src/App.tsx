@@ -343,5 +343,5 @@ function App() {
 }
 export function Homebody() {
   const [router] = useState(() => createBrowserRouter([{ path: '*', element: <App /> }]))
-  return <RouterProvider router={router} future={{ v7_startTransition: true }} />
+  return <RouterProvider router={router} />
 }

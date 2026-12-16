@@ -7,7 +7,7 @@ accepted: the only .blend files are the ones this runner writes.
 
 Model-generated code is untrusted. Layers (defence in depth, NOT a security
 boundary on its own — production should additionally run Blender in a
-container/VM without network or secrets, see docs/PRICING.md §ops):
+container/VM without network or secrets, see docs/SECURITY.md and docs/DEPLOY.md):
 
 1. Static screen: reject scripts that import process/network/file modules or
    use exec/eval/open/__import__ (the prompt forbids them; a hit means the

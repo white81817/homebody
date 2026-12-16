@@ -8,7 +8,7 @@ re-encodes and independent of the uploaded container.
 
 Privacy: only pixels survive. EXIF (incl. GPS, camera serial, timestamps),
 XMP, IPTC, ICC profiles, PNG text chunks and comments are dropped before
-anything is stored or sent to an AI provider (tests/test_privacy_media.py).
+anything is stored or sent to an AI provider (tests/test_security_media.py).
 """
 
 from __future__ import annotations

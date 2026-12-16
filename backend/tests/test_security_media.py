@@ -143,7 +143,7 @@ def test_video_metadata_and_side_streams_are_dropped(tmp_path, monkeypatch):
         return real_run(cmd, **kw)
 
     monkeypatch.setattr(media.subprocess, "run", spy)
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-must-not-reach-ffmpeg")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-key-must-not-reach-ffmpeg")
     frames, duration = media.video_frames(
         data,
         ffmpeg_bin="ffmpeg",

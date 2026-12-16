@@ -197,7 +197,7 @@ export interface Opening {
 export interface ParametricModel {
   kind: "parametric";
   primitive: "box" | "sofa" | "bed" | "shelf" | "table" | "chair" | "wardrobe" | "desk" | "lamp";
-  params?: Record<string, unknown>;
+  params?: Record<string, number | boolean | string>;
 }
 
 export interface PlanV1 {

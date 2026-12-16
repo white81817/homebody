@@ -121,3 +121,8 @@ def test_allowed_asset_requires_credit_and_https():
     for bad in [dict(attribution=" "), dict(license="restricted"), dict(url="file:///seat.glb")]:
         with pytest.raises(ValidationError):
             CatalogItem.model_validate(dict(item, model={**asset, **bad}))
+
+
+def test_reserved_route_cannot_become_an_item():
+    with pytest.raises(ValidationError, match="reserved"):
+        CatalogItem.model_validate(dict(ROWS[0], id="facets"))

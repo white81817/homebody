@@ -6,7 +6,15 @@ import unicodedata
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, Field, HttpUrl, StringConstraints, TypeAdapter, UrlConstraints
+from pydantic import (
+    AwareDatetime,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    TypeAdapter,
+    UrlConstraints,
+    field_validator,
+)
 
 from .db import Database
 from .plan.schema import FurnitureLength, Id, Model
@@ -49,6 +57,13 @@ class CatalogItem(Model):
     dims_verified: bool = False
     price_verified: bool = False
     updated_at: AwareDatetime
+
+    @field_validator("id")
+    @classmethod
+    def routable_id(cls, value: str) -> str:
+        if value == "facets":
+            raise ValueError("reserved catalog route")
+        return value
 
 
 SEED = Path(__file__).resolve().parents[1] / "fixtures" / "catalog.json"

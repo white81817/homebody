@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest'
+import { create, act } from '@react-three/test-renderer'
+import { Box3, type Camera, Vector3 } from 'three'
+import { readFileSync } from 'node:fs'
+import { Architecture, Walker, Orbit } from './Viewer'
+import { buildSpace } from './lib/plan/space'
+import { api } from './lib/api'
+import type { CatalogItem, PlanV1 } from './lib/plan/types.gen'
+
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+const plan: PlanV1 = JSON.parse(readFileSync('../backend/fixtures/sample_2r2l.expected.json', 'utf8'))
+const space = buildSpace(plan)
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+it('builds actual room slabs, wall sections and walk ceilings', async () => {
+  const scene = await create(<Architecture plan={plan} space={space} walking cut={false} />)
+  const meshes = scene.scene.findAllByType('Mesh')
+  expect(meshes.length).toBe(space.blocks.length + 14)
+  const bounds = new Box3().setFromObject(meshes[0].instance)
+  expect(bounds.min.x).toBeCloseTo(0.1)
+  expect(bounds.max.z).toBeCloseTo(3.54)
+  expect(bounds.max.y).toBeCloseTo(0)
+  await scene.unmount()
+})
+it('moves the first-person camera across D2, resets keys on blur and exits', async () => {
+  let camera!: Camera
+  const exit = vi.fn()
+  const scene = await create(<Walker space={space} start={[2850, 4300]} exit={exit} />, {
+    onCreated: (s) => {
+      camera = s.camera
+    },
+  })
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))
+  await scene.advanceFrames(10, 0.1)
+  expect(camera.position.toArray()).toEqual([2.85, 1.6, expect.closeTo(2.9)])
+  window.dispatchEvent(new Event('blur'))
+  await scene.advanceFrames(10, 0.1)
+  expect(camera.position.z).toBeCloseTo(2.9)
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
+  expect(exit).toHaveBeenCalled()
+  await scene.unmount()
+})
+it('uses the saved snapshot and clockwise plan rotation in the orbit scene', async () => {
+  vi.spyOn(api, 'item').mockResolvedValue({ model: { kind: 'parametric', primitive: 'sofa' } } as CatalogItem)
+  const f = {
+    id: 'chair',
+    catalogId: 'test',
+    at: { x: 1200, y: 800 },
+    rotation: 90,
+    size: { w: 2000, h: 850, d: 900 },
+  }
+  const tools = { plan: { ...plan, furniture: [f] }, selection: '', select: vi.fn(), commit: vi.fn() }
+  let camera!: Camera, canvas!: HTMLCanvasElement
+  const scene = await create(<Orbit tools={tools} center={[4, 4]} span={10} />, {
+    onCreated: (s) => {
+      camera = s.camera
+      canvas = s.gl.domElement
+    },
+  })
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const item = scene.scene.find((node) => node.instance.userData.itemId === f.id)
+  expect(item.children.length).toBeGreaterThan(2)
+  const bounds = new Box3().setFromObject(item.instance)
+  expect(bounds.getSize(new Vector3()).toArray()).toEqual([
+    expect.closeTo(0.9),
+    expect.closeTo(0.85),
+    expect.closeTo(2),
+  ])
+  expect(item.instance.position.toArray()).toEqual([1.2, 0, 0.8])
+  camera.updateMatrixWorld()
+  const point = new Vector3(1.2, 0.4, 0.8).project(camera)
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  canvas.setPointerCapture = vi.fn()
+  function pointer(type: string, dx: number) {
+    canvas.dispatchEvent(
+      new MouseEvent(type, { clientX: 400 * (1 + point.x) + dx, clientY: 300 * (1 - point.y), button: 0 }),
+    )
+  }
+  await act(async () => {
+    pointer('pointerdown', 0)
+    pointer('pointermove', 45)
+    pointer('pointerup', 45)
+  })
+  expect(tools.select).toHaveBeenCalledWith(f.id)
+  expect(tools.commit).toHaveBeenCalledTimes(1)
+  expect(tools.commit.mock.calls[0][0].furniture[0].at.x).toBeGreaterThan(f.at.x)
+  await scene.unmount()
+})

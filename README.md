@@ -4,7 +4,7 @@ From a Taiwanese developer floor plan (建商平面配置圖: Chinese labels, mm
 
 Plan and scope: [docs/MVP_PLAN.md](docs/MVP_PLAN.md). Its review and the item-by-item reconciliation are in [docs/MVP_PLAN_REVIEW.md](docs/MVP_PLAN_REVIEW.md) and §11 of the plan.
 
-**Status (iteration I1):** the backend and import pipeline are done. The frontend under `frontend/` is still the legacy prototype. It doesn't talk to the new API yet; that's iteration I2.
+**Desktop pilot**. The Traditional Chinese frontend uses the FastAPI project, image, scan and catalog endpoints. Start with the built-in 範例平面圖 or upload a [supported scan](docs/BACKEND_SCAN_CATALOG.md). The image workflow in this build uses the mock provider only.
 
 ## Layout
 
@@ -67,6 +67,8 @@ curl -s -X POST localhost:8000/api/projects/$ID/extract -H "X-Edit-Token: $TOKEN
 | `PUT /projects/{id}/image` | raw body, `Content-Type: image/png\|jpeg\|webp`, size and pixel limits |
 | `GET /projects/{id}/image` | the normalised PNG (private, no-store) |
 | `POST /projects/{id}/extract` `{calibration?, units?}` | returns a draft plan and warnings, and doesn't save it. Passing calibration or units replays the stored pixel observations without a provider call |
+| `POST /projects/{id}/scan?version=1` | import RoomPlan JSON, USDZ with embedded JSON, GLB or OBJ and persist the resulting plan |
+| `GET /catalog`, `GET /catalog/facets`, `GET /catalog/{id}` | browse, filter and look up furniture |
 | `DELETE /projects/{id}` | deletes the rows, files and cache entries |
 
 Every `/projects/{id}` route requires the edit token. There are no public read links in the pilot.
@@ -83,10 +85,46 @@ cd backend
 
 The expected plan in `fixtures/sample_2r2l.expected.json` comes from hand-computed values in `scripts/sample_spec.py`. It isn't produced by the post-processor, so the golden test actually checks the pipeline.
 
-## Frontend (legacy prototype, being replaced in I2)
+## Frontend
+
+For development, use two terminals from the repo root after the Python setup above.
 
 ```bash
-cd frontend && npm ci && npm run dev    # http://localhost:5173
+cd backend
+VISION_PROVIDER=mock .venv/bin/uvicorn app.asgi:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-It still targets the old `/api/v1` backend, which has been removed. Expect API calls to fail until I2.
+```bash
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open http://127.0.0.1:5173. Vite proxies `/api` to port 8000. Set `HOMEBODY_BACKEND` to use a different API origin.
+
+For a single-process production build, stop the development servers and run from the repo root.
+
+```bash
+(cd frontend && npm ci && npm run build)
+cd backend
+VISION_PROVIDER=mock .venv/bin/uvicorn app.asgi:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000. The browser stores each project's edit token in localStorage. Different origins (including port numbers) have separate project lists. Clearing site data loses access. On a version conflict, download the current draft before reloading the server copy.
+
+- Choose **體驗範例** then **使用範例平面圖**. For a scan, choose **新增專案**. Mesh imports are approximate and require manual openings.
+- In **平面校正**, click or drag two points for a wall or scale reference. Enter known lengths in mm. Calibration rescales the edited geometry and preserves furniture sizes. Select a room to rename it. Select furniture to rotate, or hold Shift while dragging to bypass snapping.
+- In **3D 空間**, drag to orbit or move furniture. In **漫遊**, use WASD or arrow keys, drag to look, and press Esc to return. Furniture is visible and can be walked through.
+- In **立面圖**, choose a room and face. Download the current SVG or export one or all sheets as DXF or via the A3 landscape print dialog. Use the written measurements. Check all dimensions on site.
+
+Run checks from `frontend/`.
+
+```bash
+npm run lint
+npm test
+npm run build
+npm run test:e2e               # requires Playwright Chromium and backend/.venv
+E2E_PROD=1 npm run test:e2e    # after building, check FastAPI static serving
+```
+
+Playwright starts its own mock server and isolated project storage. To exercise the DOM test against a running local mock API with the built frontend mounted, use `HOMEBODY_TEST_PORT=8000 npm test -- src/App.test.tsx`.

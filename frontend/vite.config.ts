@@ -12,6 +12,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    fs: { allow: [__dirname, path.resolve(__dirname, '../backend/fixtures/sample_2r2l.png')] },
     // Dev: the SPA runs on Vite, /api is proxied to uvicorn (backend/README).
     proxy: { '/api': { target: backend, changeOrigin: true } },
   },
@@ -32,6 +33,6 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })

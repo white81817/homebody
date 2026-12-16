@@ -26,7 +26,10 @@ function withWalls(plan: PlanV1, walls: Wall[]): PlanV1 {
     const w0 = before.get(o.wallId)
     const w1 = after.get(o.wallId)
     if (!w0 || !w1) continue
-    openings.push(openingFromAbs(o, openingToAbs(o, w0), w1))
+    // Translating a whole host moves its jambs and swing with it. A
+    // shortened or pivoted neighbour instead needs an absolute re-projection.
+    const translated=w1.a.x-w0.a.x===w1.b.x-w0.b.x && w1.a.y-w0.a.y===w1.b.y-w0.b.y
+    openings.push(translated?o:openingFromAbs(o, openingToAbs(o, w0), w1))
   }
   return { ...plan, walls, openings }
 }
@@ -137,7 +140,7 @@ export function updateOpening(plan: PlanV1, id: string, patch: Partial<Opening>)
       next.width = Math.max(1, Math.min(Math.round(next.width), L))
       next.offset = Math.max(0, Math.min(Math.round(next.offset), L - next.width))
     }
-    if (next.type === 'window' || next.type === 'opening') delete next.swing
+    if (next.type !== 'door') delete next.swing
     return next
   })
   return { ...plan, openings }

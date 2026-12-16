@@ -25,7 +25,7 @@ export function dxfText(s: string): string {
   let out = ''
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i)
-    if (c < 128) out += s[i] === '\n' ? ' ' : s[i]
+    if (c < 128) out += c < 32 ? ' ' : s[i]
     else out += `\\U+${c.toString(16).toUpperCase().padStart(4, '0')}`
   }
   return out
@@ -116,7 +116,7 @@ export function elevationsToDxf(drawings: ElevationDrawing[], projectName = ''):
     w.rect(LAYERS.wall, ox, 0, ox + d.width, d.height)
     for (const o of d.openings) {
       w.rect(LAYERS.open, ox + o.x0, o.sill, ox + o.x1, o.head)
-      if (o.type === 'window') w.rect(LAYERS.open, ox + o.x0 + 50, o.sill + 50, ox + o.x1 - 50, o.head - 50)
+      if (o.type === 'window' && o.x1-o.x0>100 && o.head-o.sill>100) w.rect(LAYERS.open, ox + o.x0 + 50, o.sill + 50, ox + o.x1 - 50, o.head - 50)
       if (o.type === 'door' && o.hinge) {
         const hx = ox + (o.hinge === 'left' ? o.x0 : o.x1)
         const lx = ox + (o.hinge === 'left' ? o.x1 : o.x0)
@@ -129,10 +129,10 @@ export function elevationsToDxf(drawings: ElevationDrawing[], projectName = ''):
     }
     for (const f of d.furniture) {
       w.rect(LAYERS.furn, ox + f.x0, f.y0, ox + f.x1, f.y1)
-      if (f.label) w.text(LAYERS.furn, ox + (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, TEXT_H, f.label, 1)
+      if (f.label) w.text(LAYERS.furn, ox + (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, TEXT_H, (f.against?'':'投影 ')+f.label, 1)
     }
     for (const dm of d.dims) drawDim(w, dm, ox)
-    w.text(LAYERS.text, ox, d.height + 300, TEXT_H * 2, d.title)
+    w.text(LAYERS.text, ox, d.height + 300, TEXT_H * 2, d.title + "  CH " + d.ceiling)
     w.text(LAYERS.text, ox, d.height + 600, TEXT_H, `${projectName} 單位：mm 示意圖，尺寸及高度須現場確認`)
     ox += d.width + 3 * DIM_GAP + 1500
   }

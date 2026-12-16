@@ -4,8 +4,8 @@
  * Coordinates: x = mm from the viewer's left end of the face, y = mm above the finished floor.
  * Text is plain mm without a unit suffix (TW drawing convention); the title block says 單位：mm.
  */
-import type { Opening, PlanV1, Room } from '../plan/types.gen'
-import { type P, add, dot, scale, sub } from '../plan/geom'
+import type { FurnitureInstance, Opening, PlanV1, Room } from '../plan/types.gen'
+import { type P, pointInPolygon, add, dot, scale, sub } from '../plan/geom'
 import { pt, wallDir } from '../plan/derive'
 import { type WallFace, roomFaces } from './faces'
 
@@ -54,6 +54,7 @@ export interface ElevationDrawing {
   title: string
   width: number
   height: number
+  ceiling: number
   openings: ElevOpening[]
   furniture: ElevFurniture[]
   dims: Dim[]
@@ -64,15 +65,6 @@ export interface ElevationDrawing {
 /** Paper-independent dimension spacing in drawing mm (scaled by the sheet). */
 export const DIM_GAP = 350
 
-export interface FurnitureLike {
-  id: string
-  label?: string
-  at: { x: number; y: number }
-  rotation: number
-  size: { w: number; d: number; h: number }
-  elevation: number
-}
-
 const OPENING_NAMES: Record<Opening['type'], string> = {
   door: '門',
   sliding_door: '推拉門',
@@ -80,11 +72,25 @@ const OPENING_NAMES: Record<Opening['type'], string> = {
   opening: '開口',
 }
 
-export function buildElevation(plan: PlanV1, room: Room, face: WallFace, furniture: FurnitureLike[] = []): ElevationDrawing {
-  const height = room.ceilingHeight ?? plan.defaults?.ceilingHeight ?? 2800
+export function buildElevation(
+  plan: PlanV1,
+  room: Room,
+  face: WallFace,
+  furniture: FurnitureInstance[] = plan.furniture ?? [],
+): ElevationDrawing {
+  const ceiling = room.ceilingHeight ?? plan.defaults?.ceilingHeight ?? 2800
   const walls = new Map((plan.walls ?? []).map((w) => [w.id, w]))
   const assumptions: string[] = []
-  if (room.ceilingHeight == null) assumptions.push(`天花板高度 ${height}（預設值）`)
+  const hosts = face.spans.map((s) => walls.get(s.wallId))
+  const defaultHeight = plan.defaults?.wallHeight ?? 3000
+  const heights = hosts.map((w) => w?.height ?? defaultHeight)
+  const height = heights.length ? Math.max(...heights) : defaultHeight
+  if (new Set(heights).size > 1) assumptions.push('分段牆高不同，外框標示最高點')
+  if (hosts.some((w) => w?.height == null)) assumptions.push(`預設牆高 ${defaultHeight}`)
+  if (room.ceilingHeight == null) assumptions.push(`天花板高度 ${ceiling}（預設值）`)
+  assumptions.push('牆厚 ' + [...new Set(hosts.map((w) => w?.thickness))].join('、') + '，請複核')
+  if (plan.scan?.approximate) assumptions.push('概略掃描，請複核所有牆線')
+  if (ceiling > height) assumptions.push('天花板高於此牆面')
 
   const openings: ElevOpening[] = []
   for (const span of face.spans) {
@@ -102,7 +108,7 @@ export function buildElevation(plan: PlanV1, room: Room, face: WallFace, furnitu
       const x1 = Math.min(face.width, Math.max(t0, t1))
       if (x1 - x0 < 1) continue // opening belongs to the part of the wall seen from another room
       if (openings.some((e) => e.id === o.id)) continue
-      const head = Math.min(o.sill + o.height, height)
+      const head = o.sill + o.height
       const el: ElevOpening = {
         id: o.id,
         type: o.type,
@@ -113,7 +119,7 @@ export function buildElevation(plan: PlanV1, room: Room, face: WallFace, furnitu
         head,
         assumed: o.assumed ?? [],
       }
-      if (o.swing && (o.type === 'door')) {
+      if (o.swing && o.type === 'door') {
         const hingeP = o.swing.hinge === 'a' ? j0 : j1
         const th = dot(sub(hingeP, face.start), face.dir)
         el.hinge = Math.abs(th - x0) <= Math.abs(th - x1) ? 'left' : 'right'
@@ -121,17 +127,24 @@ export function buildElevation(plan: PlanV1, room: Room, face: WallFace, furnitu
       }
       openings.push(el)
       const name = o.label || OPENING_NAMES[o.type]
-      const assumed = (o.assumed ?? []).filter((k) => k === 'height' || k === 'sill')
+      if (t0 < -1 || t1 < -1 || Math.max(t0, t1) > face.width + 1)
+        assumptions.push(name + ' 超出淨牆面，僅標可見寬度')
+      if (o.type === 'door' && !o.swing) assumptions.push(name + ' 開向未確認')
+      const assumed = o.assumed ?? []
       if (assumed.length) {
-        assumptions.push(`${name} ${assumed.map((k) => (k === 'height' ? '高度' : '窗台高')).join('、')}為預設值`)
+        assumptions.push(
+          `${name} ${assumed.map((k) => ({ height: '高度', sill: '底部離地', swing: '開向', width: '寬度' })[k]).join('、')}為預設值`,
+        )
       }
-      if (o.sill + o.height > height) assumptions.push(`${name} 高於天花板，已截至天花板高度`)
+      if (head > ceiling) assumptions.push(`${name} 高於天花板`)
     }
   }
   openings.sort((p, q) => p.x0 - q.x0)
 
   const furn: ElevFurniture[] = []
+  const poly = room.polygon.map(pt)
   for (const f of furniture) {
+    if (!pointInPolygon(pt(f.at), poly)) continue
     const r = projectFurniture(f, face)
     if (r) furn.push(r)
   }
@@ -141,12 +154,24 @@ export function buildElevation(plan: PlanV1, room: Room, face: WallFace, furnitu
   const stations = [...new Set([0, face.width, ...openings.flatMap((o) => [o.x0, o.x1])])].sort((p, q) => p - q)
   if (stations.length > 2) {
     for (let i = 0; i + 1 < stations.length; i++) {
-      dims.push({ orient: 'h', from: stations[i], to: stations[i + 1], at: -DIM_GAP, text: String(stations[i + 1] - stations[i]) })
+      dims.push({
+        orient: 'h',
+        from: stations[i],
+        to: stations[i + 1],
+        at: -DIM_GAP,
+        text: String(stations[i + 1] - stations[i]),
+      })
     }
   }
   // 2. overall width
-  dims.push({ orient: 'h', from: 0, to: face.width, at: stations.length > 2 ? -2 * DIM_GAP : -DIM_GAP, text: String(face.width) })
-  // 3. ceiling height on the right (outermost)
+  dims.push({
+    orient: 'h',
+    from: 0,
+    to: face.width,
+    at: stations.length > 2 ? -2 * DIM_GAP : -DIM_GAP,
+    text: String(face.width),
+  })
+  // 3. wall height on the right (outermost)
   dims.push({ orient: 'v', from: 0, to: height, at: face.width + 2.2 * DIM_GAP, text: String(height) })
   // 4. per opening, on its centre line: sill height (floor → sill) and opening height (sill → head)
   for (const o of openings) {
@@ -157,14 +182,29 @@ export function buildElevation(plan: PlanV1, room: Room, face: WallFace, furnitu
   // 5. head heights chained on the right (head of every opening, measured from the floor)
   const heads = [...new Set(openings.map((o) => o.head))].sort((p, q) => p - q)
   heads.forEach((h, i) => {
-    dims.push({ orient: 'v', from: 0, to: h, at: face.width + DIM_GAP * (1 + i / Math.max(1, heads.length)), text: String(h) })
+    dims.push({
+      orient: 'v',
+      from: 0,
+      to: h,
+      at: face.width + DIM_GAP * (1 + i / Math.max(1, heads.length)),
+      text: String(h),
+    })
   })
   // furniture: width and height of items against the face
   for (const f of furn.filter((x) => x.against)) {
     dims.push({ orient: 'h', from: f.x0, to: f.x1, at: f.y1 + DIM_GAP / 2, text: String(f.x1 - f.x0) })
+    dims.push({
+      orient: 'v',
+      from: f.y0,
+      to: f.y1,
+      at: f.x0 + Math.min(120, (f.x1 - f.x0) / 4),
+      text: String(f.y1 - f.y0),
+    })
   }
 
+  if (furn.some((f) => !f.against)) assumptions.push('虛線家具為投影')
   return {
+    ceiling,
     id: face.id,
     roomId: room.id,
     roomName: room.name,
@@ -175,13 +215,13 @@ export function buildElevation(plan: PlanV1, room: Room, face: WallFace, furnitu
     openings,
     furniture: furn,
     dims,
-    assumptions,
+    assumptions: [...new Set(assumptions)],
     face,
   }
 }
 
 /** Project a furniture footprint onto a face (front elevation outline). */
-export function projectFurniture(f: FurnitureLike, face: WallFace): ElevFurniture | null {
+export function projectFurniture(f: FurnitureInstance, face: WallFace): ElevFurniture | null {
   const th = (f.rotation * Math.PI) / 180
   // local corners: x across width, y = depth (back at -d/2 faces -y at rotation 0)
   const hw = f.size.w / 2
@@ -191,29 +231,39 @@ export function projectFurniture(f: FurnitureLike, face: WallFace): ElevFurnitur
     [hw, -hd],
     [hw, hd],
     [-hw, hd],
-  ].map(([x, y]) => [f.at.x + x * Math.cos(th) - y * Math.sin(th), f.at.y + x * Math.sin(th) + y * Math.cos(th)])
+  ].map(([x, y]) => [
+    f.at.x + x * Math.cos(th) - y * Math.sin(th),
+    f.at.y + x * Math.sin(th) + y * Math.cos(th),
+  ])
   const ts = corners.map((c) => dot(sub(c, face.start), face.dir))
   const ds = corners.map((c) => dot(sub(c, face.start), face.normal))
   const x0 = Math.max(0, Math.min(...ts))
   const x1 = Math.min(face.width, Math.max(...ts))
   if (x1 - x0 < 1) return null
   const near = Math.min(...ds)
-  if (near < -50 || near > 3000) return null // behind the face or too far to matter
+  if (near < -50) return null
   return {
     id: f.id,
     label: f.label ?? '',
     x0: Math.round(x0),
     x1: Math.round(x1),
-    y0: f.elevation,
-    y1: f.elevation + f.size.h,
-    against: near <= 300,
+    y0: f.elevation ?? 0,
+    y1: (f.elevation ?? 0) + f.size.h,
+    against: near <= 300 && dot([-Math.sin(th), Math.cos(th)], face.normal) >= Math.cos(Math.PI / 12) - 1e-8,
   }
 }
 
-export function roomElevations(plan: PlanV1, room: Room, furniture: FurnitureLike[] = []): ElevationDrawing[] {
+export function roomElevations(
+  plan: PlanV1,
+  room: Room,
+  furniture: FurnitureInstance[] = plan.furniture ?? [],
+): ElevationDrawing[] {
   return roomFaces(room).map((f) => buildElevation(plan, room, f, furniture))
 }
 
-export function planElevations(plan: PlanV1, furniture: FurnitureLike[] = []): ElevationDrawing[] {
+export function planElevations(
+  plan: PlanV1,
+  furniture: FurnitureInstance[] = plan.furniture ?? [],
+): ElevationDrawing[] {
   return (plan.rooms ?? []).flatMap((r) => roomElevations(plan, r, furniture))
 }

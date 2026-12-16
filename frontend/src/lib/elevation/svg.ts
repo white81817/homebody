@@ -20,10 +20,13 @@ export function esc(s: string): string {
 
 const f = (n: number) => (Math.round(n * 100) / 100).toString()
 
+const topExtent = (d: ElevationDrawing) => Math.max(d.height, ...d.furniture.map((f) => f.y1 + DIM_GAP))
 export function chooseScale(d: ElevationDrawing): number {
   const wx = d.width + 3.2 * DIM_GAP
-  const hy = d.height + 3.2 * DIM_GAP
-  return SCALES.find((s) => wx / s <= AREA.w && hy / s <= AREA.h) ?? SCALES[SCALES.length - 1]
+  const hy = topExtent(d) + 3.2 * DIM_GAP
+  return (
+    SCALES.find((s) => wx / s <= AREA.w && hy / s <= AREA.h) ?? Math.ceil(Math.max(wx / AREA.w, hy / AREA.h))
+  )
 }
 
 export interface SheetOptions {
@@ -34,9 +37,9 @@ export interface SheetOptions {
 export function elevationSvg(d: ElevationDrawing, plan: PlanV1, opts: SheetOptions): string {
   const s = chooseScale(d)
   const extW = (d.width + 3.0 * DIM_GAP) / s
-  const extH = (d.height + 3.0 * DIM_GAP) / s
+  const extH = (topExtent(d) + 3.0 * DIM_GAP) / s
   const ox = AREA.x + (AREA.w - extW) / 2 + (0.4 * DIM_GAP) / s
-  const oy = AREA.y + (AREA.h - extH) / 2 + d.height / s + 0.2 * DIM_GAP / s
+  const oy = AREA.y + (AREA.h - extH) / 2 + topExtent(d) / s + (0.2 * DIM_GAP) / s
   const X = (x: number) => ox + x / s
   const Y = (y: number) => oy - y / s
   const out: string[] = []
@@ -63,16 +66,21 @@ export function elevationSvg(d: ElevationDrawing, plan: PlanV1, opts: SheetOptio
 .key-wall{stroke:#000;stroke-width:.35}
 .key-face{stroke:#d00;stroke-width:1}
 .arrow{fill:#d00}
-text{fill:#000}
+.dimtext{paint-order:stroke;stroke:white;stroke-width:.65}
 </style>`,
     `<rect class="frame" x="8" y="8" width="${SHEET.w - 16}" height="${SHEET.h - 16}"/>`,
   )
 
   // floor + ceiling lines, face outline
   line(X(-0.3 * DIM_GAP), Y(0), X(d.width + 0.3 * DIM_GAP), Y(0), 'floor')
-  out.push(`<rect class="wall" x="${f(X(0))}" y="${f(Y(d.height))}" width="${f(d.width / s)}" height="${f(d.height / s)}"/>`)
+  out.push(
+    `<rect class="wall" x="${f(X(0))}" y="${f(Y(d.height))}" width="${f(d.width / s)}" height="${f(d.height / s)}"/>`,
+  )
   text(X(0) - 1, Y(0) + 3.2, 'FL ±0', 2.2, 'text-anchor="end"')
-  text(X(0) - 1, Y(d.height) + 1, 'CH', 2.2, 'text-anchor="end"')
+  if (d.ceiling < d.height) {
+    line(X(0), Y(d.ceiling), X(d.width), Y(d.ceiling), 'swing')
+    text(X(0) - 1, Y(d.ceiling) + 1, 'CH ' + d.ceiling, 2.2, 'text-anchor="end"')
+  }
 
   // openings
   for (const o of d.openings) {
@@ -80,16 +88,22 @@ text{fill:#000}
     const x1 = X(o.x1)
     const y0 = Y(o.sill)
     const y1 = Y(o.head)
-    out.push(`<rect class="open" data-opening="${esc(o.id)}" x="${f(x0)}" y="${f(y1)}" width="${f(x1 - x0)}" height="${f(y0 - y1)}"/>`)
+    out.push(
+      `<rect class="open" data-opening="${esc(o.id)}" x="${f(x0)}" y="${f(y1)}" width="${f(x1 - x0)}" height="${f(y0 - y1)}"/>`,
+    )
     if (o.type === 'window') {
-      const i = 50 / s
-      out.push(`<rect class="glass" x="${f(x0 + i)}" y="${f(y1 + i)}" width="${f(x1 - x0 - 2 * i)}" height="${f(y0 - y1 - 2 * i)}"/>`)
+      const i = Math.min(50 / s, (x1 - x0) / 3, (y0 - y1) / 3)
+      out.push(
+        `<rect class="glass" x="${f(x0 + i)}" y="${f(y1 + i)}" width="${f(x1 - x0 - 2 * i)}" height="${f(y0 - y1 - 2 * i)}"/>`,
+      )
       line(x0 - 0.8, y0, x1 + 0.8, y0, 'thin')
     } else if (o.type === 'door') {
       if (o.hinge) {
         const hx = o.hinge === 'left' ? x0 : x1
         const lx = o.hinge === 'left' ? x1 : x0
-        out.push(`<polyline class="swing" points="${f(lx)},${f(y0)} ${f(hx)},${f((y0 + y1) / 2)} ${f(lx)},${f(y1)}"/>`)
+        out.push(
+          `<polyline class="swing" points="${f(lx)},${f(y0)} ${f(hx)},${f((y0 + y1) / 2)} ${f(lx)},${f(y1)}"/>`,
+        )
       }
     } else if (o.type === 'sliding_door') {
       const mx = (x0 + x1) / 2
@@ -105,7 +119,14 @@ text{fill:#000}
     out.push(
       `<rect class="${fu.against ? 'furn' : 'furn-far'}" x="${f(X(fu.x0))}" y="${f(Y(fu.y1))}" width="${f((fu.x1 - fu.x0) / s)}" height="${f((fu.y1 - fu.y0) / s)}"/>`,
     )
-    if (fu.label) text(X((fu.x0 + fu.x1) / 2), Y((fu.y0 + fu.y1) / 2) + 1, fu.label, 2, 'text-anchor="middle" fill="#555"')
+    if (fu.label)
+      text(
+        X((fu.x0 + fu.x1) / 2),
+        Y(fu.y1) + 4,
+        (fu.against ? '' : '投影 ') + fu.label,
+        2,
+        'text-anchor="middle" fill="#555"',
+      )
   }
 
   // dimensions
@@ -118,7 +139,11 @@ text{fill:#000}
   let ay = KEY.y + KEY.h + 8
   text(KEY.x, ay, '假設與注意事項', 3, 'font-weight="bold"')
   ay += 5
-  const notes = [STAMP, ...d.assumptions.slice(0, 18), d.assumptions.length > 18 ? `…另 ${d.assumptions.length - 18} 項` : '']
+  const notes = [
+    STAMP,
+    ...d.assumptions.slice(0, 18),
+    d.assumptions.length > 18 ? `…另 ${d.assumptions.length - 18} 項` : '',
+  ]
   for (const n of notes.filter(Boolean)) {
     text(KEY.x, ay, `・${n}`, 2.3)
     ay += 4
@@ -131,10 +156,10 @@ text{fill:#000}
   line(150, tb.y, 150, tb.y + tb.h, 'thin')
   line(290, tb.y, 290, tb.y + tb.h, 'thin')
   line(355, tb.y, 355, tb.y + tb.h, 'thin')
-  text(12, tb.y + 11, opts.projectName, 5, 'font-weight="bold"')
+  text(12, tb.y + 11, opts.projectName, Math.min(5, 130 / opts.projectName.length), 'font-weight="bold"')
   text(12, tb.y + 22, 'homebody 立面圖', 3)
-  text(155, tb.y + 14, d.title, 7, 'font-weight="bold"')
-  text(155, tb.y + 26, `牆面寬 ${d.width}・天花板高 ${d.height}`, 3)
+  text(155, tb.y + 14, d.title, Math.min(7, 125 / d.title.length), 'font-weight="bold"')
+  text(155, tb.y + 26, `牆面寬 ${d.width}・牆高 ${d.height}・天花板高 ${d.ceiling}`, 3)
   text(295, tb.y + 12, `比例 1:${s}（A3）`, 3.5)
   text(295, tb.y + 22, '單位：mm', 3.5)
   text(360, tb.y + 12, opts.date, 3.5)
@@ -157,8 +182,12 @@ function dimSvg(dm: Dim, X: (x: number) => number, Y: (y: number) => number): st
     const x2 = X(dm.to)
     const yRef = Y(dm.at < 0 ? 0 : dm.at - DIM_GAP / 2)
     parts.push(`<line class="dim" x1="${f(x1 - 1)}" y1="${f(y)}" x2="${f(x2 + 1)}" y2="${f(y)}"/>`)
-    parts.push(`<line class="dim" x1="${f(x1)}" y1="${f(yRef + (dm.at < 0 ? 1 : 0))}" x2="${f(x1)}" y2="${f(y + 1)}"/>`)
-    parts.push(`<line class="dim" x1="${f(x2)}" y1="${f(yRef + (dm.at < 0 ? 1 : 0))}" x2="${f(x2)}" y2="${f(y + 1)}"/>`)
+    parts.push(
+      `<line class="dim" x1="${f(x1)}" y1="${f(yRef + (dm.at < 0 ? 1 : 0))}" x2="${f(x1)}" y2="${f(y + 1)}"/>`,
+    )
+    parts.push(
+      `<line class="dim" x1="${f(x2)}" y1="${f(yRef + (dm.at < 0 ? 1 : 0))}" x2="${f(x2)}" y2="${f(y + 1)}"/>`,
+    )
     parts.push(tick(x1, y), tick(x2, y))
     const small = Math.abs(x2 - x1) < 7
     parts.push(
@@ -191,7 +220,10 @@ export function keyPlanSvg(plan: PlanV1, d: ElevationDrawing, box = KEY): string
   const tx = box.x + (box.w - spanX * k) / 2
   const ty = box.y + 6 + (box.h - 6 - spanY * k) / 2
   const M = (p: P): P => [tx + (p[0] - minX) * k, ty + (p[1] - minY) * k]
-  const out: string[] = [`<g class="keyplan">`, `<text x="${box.x}" y="${box.y + 3}" font-size="3" font-weight="bold">索引圖</text>`]
+  const out: string[] = [
+    `<g class="keyplan">`,
+    `<text x="${box.x}" y="${box.y + 3}" font-size="3" font-weight="bold">索引圖</text>`,
+  ]
   for (const r of plan.rooms ?? []) {
     const pts = r.polygon.map((p) => M(pt(p)).map(f).join(',')).join(' ')
     out.push(`<polygon class="${r.id === d.roomId ? 'key-cur' : 'key-room'}" points="${pts}"/>`)
@@ -214,9 +246,15 @@ export function keyPlanSvg(plan: PlanV1, d: ElevationDrawing, box = KEY): string
   const n: P = [-u[1], u[0]]
   const h1 = add(tip, add(scale(u, -2.2), scale(n, 1.3)))
   const h2 = add(tip, add(scale(u, -2.2), scale(n, -1.3)))
-  out.push(`<line class="key-face" x1="${f(tail[0])}" y1="${f(tail[1])}" x2="${f(tip[0])}" y2="${f(tip[1])}" style="stroke-width:.5"/>`)
-  out.push(`<polygon class="arrow" points="${f(tip[0])},${f(tip[1])} ${f(h1[0])},${f(h1[1])} ${f(h2[0])},${f(h2[1])}"/>`)
-  out.push(`<text x="${f(tail[0])}" y="${f(tail[1] + 3.5)}" font-size="3" text-anchor="middle" fill="#d00">${esc(d.letter)}</text>`)
+  out.push(
+    `<line class="key-face" x1="${f(tail[0])}" y1="${f(tail[1])}" x2="${f(tip[0])}" y2="${f(tip[1])}" style="stroke-width:.5"/>`,
+  )
+  out.push(
+    `<polygon class="arrow" points="${f(tip[0])},${f(tip[1])} ${f(h1[0])},${f(h1[1])} ${f(h2[0])},${f(h2[1])}"/>`,
+  )
+  out.push(
+    `<text x="${f(tail[0])}" y="${f(tail[1] + 3.5)}" font-size="3" text-anchor="middle" fill="#d00">${esc(d.letter)}</text>`,
+  )
   out.push('</g>')
   return out.join('\n')
 }

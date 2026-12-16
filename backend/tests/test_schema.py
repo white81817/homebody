@@ -138,3 +138,25 @@ def test_sample_dimension_chains_close() -> None:
     assert total("top", 65) == overall["9,600"] == 9600
     assert total("left", 65) == overall["8,400"] == 8400
     assert total("bottom", 65) == 9600
+
+
+def test_furniture_snapshot_and_unique_instance_ids(sample_expected):
+    item = dict(
+        id="f1",
+        catalogId="ikea-billy",
+        at=dict(x=510, y=320),
+        rotation=15,
+        size=dict(w=800, d=280, h=2020),
+        elevation=100,
+    )
+    sample_expected["furniture"] = [item, dict(item, id="f2")]
+    assert json.loads(s.PlanV1.model_validate(sample_expected).to_json()) == sample_expected
+    for bad in [
+        dict(id="w1"),
+        dict(size=dict(w=0, d=1, h=1)),
+        dict(catalogId=""),
+        dict(rotation=float("inf")),
+    ]:
+        sample_expected["furniture"] = [{**item, **bad}]
+        with pytest.raises(ValidationError):
+            s.PlanV1.model_validate(sample_expected)

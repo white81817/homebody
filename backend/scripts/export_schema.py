@@ -46,6 +46,9 @@ TS_MODELS = [
     api.ExtractResponse,
     api.ConfigResponse,
     api.HealthResponse,
+    api.ScanResponse,
+    api.CatalogPage,
+    api.CatalogFacets,
 ]
 
 

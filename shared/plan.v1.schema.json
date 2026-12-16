@@ -196,6 +196,95 @@
       "title": "Extraction",
       "type": "object"
     },
+    "FurnitureInstance": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "catalogId": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Catalogid",
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/Pt",
+          "description": "Footprint centre in plan mm."
+        },
+        "rotation": {
+          "description": "Clockwise degrees from back facing -y. Editor snaps to 15 degrees.",
+          "maximum": 360,
+          "minimum": -360,
+          "title": "Rotation",
+          "type": "number"
+        },
+        "size": {
+          "$ref": "#/$defs/FurnitureSize",
+          "description": "Editable millimetre snapshot, independent of later catalogue updates."
+        },
+        "elevation": {
+          "default": 0,
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Elevation",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        }
+      },
+      "required": [
+        "id",
+        "catalogId",
+        "at",
+        "rotation",
+        "size"
+      ],
+      "title": "FurnitureInstance",
+      "type": "object"
+    },
+    "FurnitureSize": {
+      "additionalProperties": false,
+      "properties": {
+        "w": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "W",
+          "type": "integer"
+        },
+        "d": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "D",
+          "type": "integer"
+        },
+        "h": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "w",
+        "d",
+        "h"
+      ],
+      "title": "FurnitureSize",
+      "type": "object"
+    },
     "Meta": {
       "additionalProperties": false,
       "properties": {
@@ -337,6 +426,8 @@
       "properties": {
         "code": {
           "enum": [
+            "SCAN_APPROXIMATE",
+            "WALL_THICKNESS_ASSUMED",
             "SCALE_ASSUMED",
             "SCALE_INCONSISTENT",
             "SCALE_SINGLE_AXIS",
@@ -573,6 +664,88 @@
         "side"
       ],
       "title": "RoomEdge",
+      "type": "object"
+    },
+    "ScanInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "enum": [
+            "roomplan",
+            "usdz",
+            "glb"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "approximate": {
+          "title": "Approximate",
+          "type": "boolean"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/PlanWarning"
+          },
+          "maxItems": 500,
+          "title": "Warnings",
+          "type": "array"
+        },
+        "unplacedOpenings": {
+          "items": {
+            "$ref": "#/$defs/ScanOpening"
+          },
+          "maxItems": 1000,
+          "title": "Unplacedopenings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "format",
+        "approximate"
+      ],
+      "title": "ScanInfo",
+      "type": "object"
+    },
+    "ScanOpening": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "door",
+            "sliding_door",
+            "window",
+            "opening"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "a": {
+          "$ref": "#/$defs/Pt"
+        },
+        "b": {
+          "$ref": "#/$defs/Pt"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "Height",
+          "type": "integer"
+        },
+        "sill": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Sill",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "a",
+        "b",
+        "height",
+        "sill"
+      ],
+      "title": "ScanOpening",
       "type": "object"
     },
     "Source": {
@@ -875,6 +1048,33 @@
         }
       ],
       "default": null
+    },
+    "scan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScanInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "furniture": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/FurnitureInstance"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Furniture"
     },
     "meta": {
       "$ref": "#/$defs/Meta"

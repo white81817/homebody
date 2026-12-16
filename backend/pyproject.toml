@@ -23,4 +23,7 @@ testpaths = ["tests"]
 pythonpath = [".", "tests"]
 addopts = "-q"
 markers = ["live: calls a real vision API (needs keys; skipped by default)"]
-filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+filterwarnings = [
+  "error::pytest.PytestUnraisableExceptionWarning",
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

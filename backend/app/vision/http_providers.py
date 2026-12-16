@@ -146,6 +146,7 @@ class OpenAIProvider:
         body = {
             "model": self.model,
             "max_completion_tokens": self.max_tokens,
+            "store": False,  # no stored completion (distillation/evals) for uploaded plans
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {

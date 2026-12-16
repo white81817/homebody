@@ -8,7 +8,6 @@ metered (``X-Account-Token`` when billing is on; optional ``Idempotency-Key``).
 from __future__ import annotations
 
 import json
-import secrets
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Header, Request, Response
@@ -32,8 +31,9 @@ from ..reconstruction.media import (
     video_frames,
 )
 from ..reconstruction.service import capture_job, model_job
+from ..security.sanitize import clean_text
 from .models import Charge, CrossCheck, JobError, JobResponse, JobResult, Model3DRequest
-from .routes import Project, _upload_stream, now_iso, require_project
+from .routes import Project, _file_response, _upload_stream, new_id, now_iso, require_project
 
 router = APIRouter(prefix="/api", tags=["jobs"])
 OptHeader = Annotated[str | None, Header()]
@@ -130,7 +130,7 @@ def _enqueue(
             429, "DAILY_QUOTA", "今日 3D 重建額度已用完，請明天再試。", retry_after=seconds_to_utc_midnight()
         )
     now = now_iso()
-    job_id = "job_" + secrets.token_hex(8)
+    job_id = new_id("job_")
     row = db.create_job(
         {
             "id": job_id,
@@ -148,15 +148,22 @@ def _enqueue(
     )
     if row.pop("existing"):
         return job_response(request, row)
-    request.state.submit = (job_id, res.id if res else None, work(job_id))
+    request.state.submit = (job_id, res.id if res else None, work(job_id), project["id"])
+    request.app.state.audit.record(
+        "ai.job",
+        request=request,
+        project_id=project["id"],
+        account_id=account["id"] if account else None,
+        kind=kind,
+    )
     return job_response(request, row)
 
 
 async def _submit(request: Request, response: JobResponse) -> JobResponse:
     pending = getattr(request.state, "submit", None)
     if pending:
-        job_id, rid, factory = pending
-        request.app.state.jobs.submit(job_id, rid, factory)
+        job_id, rid, factory, project_id = pending
+        request.app.state.jobs.submit(job_id, rid, factory, project_id)
     return response
 
 
@@ -171,10 +178,10 @@ def _text_field(form, name: str, limit: int) -> str | None:
         return None
     if not isinstance(value, str):
         raise ApiError(400, "INVALID_UPLOAD", f"{name} 欄位格式錯誤。")
-    value = value.strip()
-    if len(value) > limit:
+    if len(value.strip()) > limit:
         raise ApiError(422, "FIELD_TOO_LONG", f"{name} 最多 {limit} 字。")
-    return value or None
+    # Goes into the model prompt and back into the plan: same sanitising as model output.
+    return clean_text(value, limit) or None
 
 
 @router.post(
@@ -194,6 +201,8 @@ async def create_reconstruction(
     s = _settings(request)
     project = await run_in_threadpool(require_project, project_id, request, x_edit_token)
     _check_enabled(s)
+    request.app.state.limits.upload(request, project["id"])
+    request.app.state.limits.ai(request, project["id"], x_account_token)
     ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if ctype != "multipart/form-data":
         raise ApiError(415, "UNSUPPORTED_TYPE", "請以 multipart/form-data 的 files 欄位上傳照片或影片。")
@@ -280,6 +289,7 @@ async def create_model3d(
     s = _settings(request)
     project = await run_in_threadpool(require_project, project_id, request, x_edit_token)
     _check_enabled(s)
+    request.app.state.limits.ai(request, project["id"], x_account_token)
     body = body or Model3DRequest()
     if body.plan is not None and body.plan.id != project["id"]:
         raise ApiError(422, "PLAN_ID_MISMATCH", "平面資料與專案不符。")
@@ -374,13 +384,4 @@ def get_asset(project: Project, asset_id: str, request: Request) -> Response:
     row = request.app.state.db.get_asset(project["id"], asset_id)
     if row is None:
         raise ApiError(404, "NOT_FOUND", "找不到此檔案。")
-    data = request.app.state.storage.get(project["id"], row["filename"])
-    disposition = "inline" if row["kind"] in ("glb", "geometry_json") else "attachment"
-    return Response(
-        data,
-        media_type=row["content_type"],
-        headers={
-            "Cache-Control": "private, no-store",
-            "Content-Disposition": f'{disposition}; filename="{row["filename"]}"',
-        },
-    )
+    return _file_response(request, project, row["id"], row["filename"])

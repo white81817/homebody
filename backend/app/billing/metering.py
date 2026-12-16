@@ -49,12 +49,12 @@ class Meter:
         return self.settings.billing_enabled
 
     # --- accounts -----------------------------------------------------------
-    def create_account(self) -> tuple[str, str]:
+    def create_account(self, *, signup_credits: bool = True) -> tuple[str, str]:
         """Returns ``(accountId, accountToken)``; the token is shown once and stored hashed."""
-        account_id = "acct_" + secrets.token_urlsafe(12)
+        account_id = "acct_" + secrets.token_urlsafe(16)
         secret = secrets.token_urlsafe(32)
         self.store.create_account(account_id, token_hash(secret), now_iso())
-        if self.settings.signup_credits > 0:
+        if signup_credits and self.settings.signup_credits > 0:
             self.store.credit(account_id, self.settings.signup_credits, "grant", f"signup:{account_id}")
         self.ensure_monthly_grant(account_id)
         return account_id, f"{account_id}.{secret}"

@@ -260,7 +260,7 @@ class CreditStore:
         return True
 
     def mark_order(self, order_id: str, status: str, txn_id: str | None) -> bool:
-        """pending → paid|failed, once."""
+        """pending → failed, once (paid orders never go back)."""
         with self.db.conn() as c:
             cur = c.execute(
                 "UPDATE payment_orders SET status = ?, provider_txn_id = ?, paid_at = ?"
@@ -272,14 +272,16 @@ class CreditStore:
     def apply_payment(self, order_id: str, txn_id: str | None, plan: str | None, period_days: int) -> bool:
         """Atomically: pending order → paid, purchase credits appended, plan period extended.
 
-        Returns False (and changes nothing) if the order was already settled, so
-        provider redeliveries are harmless.
+        Returns False (and changes nothing) if the order was already paid, so
+        provider redeliveries are harmless. A ``failed`` order can still become
+        paid: a declined first attempt followed by a successful retry on the
+        hosted page must credit the buyer.
         """
         with self._tx() as c:
             c.execute("BEGIN IMMEDIATE")
             try:
                 order = c.execute("SELECT * FROM payment_orders WHERE id = ?", (order_id,)).fetchone()
-                if order is None or order["status"] != "pending":
+                if order is None or order["status"] not in ("pending", "failed"):
                     c.execute("COMMIT")
                     return False
                 if order["credits"] > 0:

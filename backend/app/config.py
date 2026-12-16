@@ -19,6 +19,32 @@ class Settings(BaseSettings):
     frontend_dist: Path = REPO_DIR / "frontend" / "dist"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
 
+    # --- security (docs/SECURITY.md) ------------------------------------------
+    app_env: Literal["development", "production"] = "development"
+    """production: requires HOMEBODY_SIGNING_KEY, hides /api/docs, gates Blender on BLENDER_SANDBOX."""
+    homebody_signing_key: SecretStr | None = None
+    """≥ 32 random bytes (any string). Signs short-lived download URLs and keys the audit-log hashes.
+    Unset in development → a random per-process key (links die on restart)."""
+    homebody_data_key: SecretStr | None = None
+    """Optional base64 32-byte key: stored files are envelope-encrypted (AES-256-GCM)."""
+    homebody_data_key_previous: SecretStr | None = None
+    """Previous data key, still accepted for decryption during rotation."""
+    signed_url_ttl_s: int = Field(default=300, ge=10, le=3600)
+    hsts_max_age: int = 31_536_000
+    upload_rate_per_hour_per_ip: int = 120
+    upload_rate_per_hour_per_project: int = 60
+    ai_rate_per_hour_per_ip: int = 30
+    ai_rate_per_hour_per_project: int = 20
+    ai_rate_per_hour_per_account: int = 60
+    daily_signup_grants: int = 500
+    """Signup credits are granted to at most this many new accounts per UTC day (all IPs)."""
+    account_retention_days: int = 365
+    """Projects owned by an account are deleted after this many days without access."""
+    retention_sweep_hours: float = 24.0
+    """In-process retention sweep interval; 0 disables it (run `python -m app.maintenance purge`)."""
+    audit_retention_days: int = 400
+    privacy_notice_file: Path = REPO_DIR / "docs" / "PRIVACY_zh-TW.md"
+
     # --- vision provider ---------------------------------------------------
     vision_provider: Literal["auto", "mock", "anthropic", "openai", "gemini"] = "auto"
     """auto = first provider with an API key, else mock."""
@@ -80,6 +106,9 @@ class Settings(BaseSettings):
     ffprobe_bin: str = "ffprobe"
     blender_bin: Path | None = None
     """When set, model-generated Blender scripts are executed (sandboxed subprocess) to build GLB/.blend."""
+    blender_sandbox: Literal["container", "microvm", "sandbox-exec"] | None = None
+    """How BLENDER_BIN is isolated. In production Blender only runs when this is set (an operator
+    attestation that BLENDER_BIN is a wrapper running Blender in a no-network, no-secrets box)."""
     blender_timeout_s: float = 180.0
     blender_deny_network: bool = True
     """macOS: wrap Blender in sandbox-exec with a deny-network profile."""
@@ -110,3 +139,25 @@ class Settings(BaseSettings):
     @property
     def db_path(self) -> Path:
         return self.data_dir / "homebody.sqlite3"
+
+    @property
+    def production(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def blender_allowed(self) -> bool:
+        """Model-generated Blender code runs only in dev, or in production behind a declared sandbox."""
+        return self.blender_bin is not None and (not self.production or self.blender_sandbox is not None)
+
+    def production_problems(self) -> list[str]:
+        """Hard misconfigurations that must stop a production start."""
+        problems = []
+        if self.production:
+            key = self.homebody_signing_key.get_secret_value() if self.homebody_signing_key else ""
+            if len(key) < 32:
+                problems.append("HOMEBODY_SIGNING_KEY must be set (≥ 32 characters) in production")
+            if not self.public_base_url.startswith("https://"):
+                problems.append("PUBLIC_BASE_URL must be https in production")
+            if self.mock_fallback_sample:
+                problems.append("MOCK_FALLBACK_SAMPLE must be false in production")
+        return problems

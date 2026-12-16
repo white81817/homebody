@@ -54,11 +54,30 @@ class JobRunner:
         self.provider = provider
         self._sem = asyncio.Semaphore(settings.max_concurrent_reconstructions)
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._projects: dict[str, str] = {}
 
-    def submit(self, job_id: str, reservation_id: str | None, work: Work) -> None:
+    def submit(
+        self, job_id: str, reservation_id: str | None, work: Work, project_id: str | None = None
+    ) -> None:
         task = asyncio.create_task(self._run(job_id, reservation_id, work), name=f"job-{job_id}")
         self._tasks[job_id] = task
-        task.add_done_callback(lambda _t, j=job_id: self._tasks.pop(j, None))
+        if project_id:
+            self._projects[job_id] = project_id
+
+        def done(_t, j=job_id):
+            self._tasks.pop(j, None)
+            self._projects.pop(j, None)
+
+        task.add_done_callback(done)
+
+    async def cancel_project(self, project_id: str) -> None:
+        """Project deletion: stop its jobs (credits are refunded by the cancellation path)."""
+        tasks = [
+            self._tasks[j] for j, p in list(self._projects.items()) if p == project_id and j in self._tasks
+        ]
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def wait(self, job_id: str, timeout: float = 30.0) -> None:
         task = self._tasks.get(job_id)

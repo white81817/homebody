@@ -8,10 +8,12 @@ Tables
 - jobs, assets      async reconstruction / 3D model jobs and their stored files
 - accounts, credit_ledger (append-only), credit_reservations, payment_orders,
   payment_events    wallets and credits (see app/billing)
+- audit_log         security events with keyed-hash identifiers only (no PII, names or files)
 """
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -143,11 +145,24 @@ CREATE TABLE IF NOT EXISTS payment_events (
     received_at TEXT NOT NULL,
     PRIMARY KEY (provider, event_key)
 );
+CREATE TABLE IF NOT EXISTS audit_log (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    event TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    project TEXT,
+    account TEXT,
+    ip TEXT,
+    request_id TEXT,
+    detail TEXT
+);
+CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
 """
 
 MIGRATIONS = [
     # (table, column, DDL) — additive only; applied when the column is missing.
     ("projects", "account_id", "ALTER TABLE projects ADD COLUMN account_id TEXT"),
+    ("projects", "last_access_at", "ALTER TABLE projects ADD COLUMN last_access_at TEXT"),
 ]
 
 ACTIVE_JOB_STATES = ("queued", "running")
@@ -171,6 +186,7 @@ class Database:
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
         c.execute("PRAGMA busy_timeout=10000")
+        c.execute("PRAGMA secure_delete=ON")  # deleted plans/room names are zeroed, not left in free pages
         try:
             yield c
         finally:
@@ -210,6 +226,15 @@ class Database:
             ).fetchone()
         return int(row["version"]) if row else None
 
+    def set_token_hash(self, pid: str, old_hash: str, new_hash: str) -> bool:
+        """Compare-and-swap the edit token hash (rotation revokes the old token)."""
+        with self.conn() as c:
+            cur = c.execute(
+                "UPDATE projects SET edit_token_hash = ? WHERE id = ? AND edit_token_hash = ?",
+                (new_hash, pid, old_hash),
+            )
+        return cur.rowcount == 1
+
     def set_image(self, pid: str, image_id: str, sha: str, width: int, height: int, now: str) -> str | None:
         """Attach a new image; returns the previous image id. Clears stored observations."""
         with self.conn() as c:
@@ -246,6 +271,9 @@ class Database:
             c.execute("DELETE FROM assets WHERE project_id = ?", (pid,))
             c.execute("DELETE FROM jobs WHERE project_id = ?", (pid,))
             c.execute("COMMIT")
+            # Old page images of the deleted rows also live in the WAL until a checkpoint.
+            with contextlib.suppress(sqlite3.Error):
+                c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return cur.rowcount == 1
 
     # --- extraction cache --------------------------------------------------
@@ -385,6 +413,64 @@ class Database:
                 "SELECT * FROM assets WHERE id = ? AND project_id = ?", (asset_id, project_id)
             ).fetchone()
         return dict(row) if row else None
+
+    # --- retention -------------------------------------------------------------
+    def touch_project(self, pid: str, now: str, older_than: str) -> None:
+        """Record access (throttled: only when the last mark is older than ``older_than``)."""
+        with self.conn() as c:
+            c.execute(
+                "UPDATE projects SET last_access_at = ? WHERE id = ?"
+                " AND (last_access_at IS NULL OR last_access_at < ?)",
+                (now, pid, older_than),
+            )
+
+    def inactive_projects(self, anonymous_before: str, owned_before: str, limit: int = 1000) -> list[str]:
+        """Projects whose last activity (access or save) predates the cutoff for their kind."""
+        with self.conn() as c:
+            rows = c.execute(
+                "SELECT id FROM projects WHERE"
+                " MAX(updated_at, COALESCE(last_access_at, '')) <"
+                " CASE WHEN account_id IS NULL THEN ? ELSE ? END"
+                " ORDER BY updated_at LIMIT ?",
+                (anonymous_before, owned_before, limit),
+            ).fetchall()
+        return [r["id"] for r in rows]
+
+    def all_project_ids(self) -> set[str]:
+        with self.conn() as c:
+            return {r["id"] for r in c.execute("SELECT id FROM projects").fetchall()}
+
+    def project_footprint(self, pid: str) -> dict[str, int]:
+        """Row counts that reference a project (used by deletion tests and the purge report)."""
+        with self.conn() as c:
+            return {
+                "projects": c.execute("SELECT COUNT(*) FROM projects WHERE id = ?", (pid,)).fetchone()[0],
+                "jobs": c.execute("SELECT COUNT(*) FROM jobs WHERE project_id = ?", (pid,)).fetchone()[0],
+                "assets": c.execute("SELECT COUNT(*) FROM assets WHERE project_id = ?", (pid,)).fetchone()[0],
+                "extraction_cache": c.execute(
+                    "SELECT COUNT(*) FROM extraction_cache WHERE project_id = ?", (pid,)
+                ).fetchone()[0],
+                "usage_counters": c.execute(
+                    "SELECT COUNT(*) FROM usage_counters WHERE key = ?", (pid,)
+                ).fetchone()[0],
+            }
+
+    # --- audit -------------------------------------------------------------------
+    def audit(self, row: dict[str, Any]) -> None:
+        with self.conn() as c:
+            c.execute(
+                f"INSERT INTO audit_log ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",
+                tuple(row.values()),
+            )
+
+    def audit_events(self, limit: int = 1000) -> list[dict[str, Any]]:
+        with self.conn() as c:
+            rows = c.execute("SELECT * FROM audit_log ORDER BY seq DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def purge_audit(self, before: str) -> int:
+        with self.conn() as c:
+            return c.execute("DELETE FROM audit_log WHERE at < ?", (before,)).rowcount
 
     def project_exists(self, pid: str) -> bool:
         with self.conn() as c:

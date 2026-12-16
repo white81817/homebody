@@ -22,7 +22,22 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in list(os.environ):
         upper = key.upper()
         if upper.endswith("_API_KEY") or upper.startswith(
-            ("VISION_", "ANTHROPIC_", "OPENAI_", "GEMINI_", "MOCK_", "EXTRACTION_", "ACCESS_CODE")
+            (
+                "VISION_",
+                "ANTHROPIC_",
+                "OPENAI_",
+                "GEMINI_",
+                "MOCK_",
+                "EXTRACTION_",
+                "ACCESS_CODE",
+                "HOMEBODY_",
+                "APP_ENV",
+                "BLENDER_",
+                "PAYUNI_",
+                "ECPAY_",
+                "STRIPE_",
+                "BILLING_",
+            )
         ):
             monkeypatch.delenv(key, raising=False)
 

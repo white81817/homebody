@@ -399,6 +399,18 @@ export interface PricingResponse {
   paymentProvider: string;
 }
 
+export interface PrivacyResponse {
+  lang?: "zh-TW";
+  version: string;
+  /** Inactive projects without an account are deleted after this many days. */
+  retentionDays: number;
+  accountRetentionDays: number;
+  /** Providers that may receive uploads with the current server configuration. */
+  aiProviders: string[];
+  /** The full notice (docs/PRIVACY_zh-TW.md). */
+  markdown: string;
+}
+
 export interface Product {
   id: string;
   kind: "credits" | "subscription";
@@ -483,6 +495,11 @@ export interface RoomEdge {
   side: "left" | "right";
 }
 
+export interface RotateTokenResponse {
+  /** The new token; the previous one (and links signed for it) stop working immediately. */
+  editToken: string;
+}
+
 export interface SaveProjectRequest {
   version: number;
   plan: PlanV1;
@@ -513,6 +530,18 @@ export interface ScanResponse {
   issues: Issue[];
   plan: PlanV1;
   warnings: PlanWarning[];
+}
+
+export interface SignedLinkRequest {
+  /** Omit for the project's floor plan image. */
+  assetId?: string | null;
+}
+
+export interface SignedLinkResponse {
+  /** Relative, short-lived download URL bound to this project + file; no header needed. */
+  url: string;
+  /** Unix seconds. */
+  expiresAt: number;
 }
 
 export interface Source {

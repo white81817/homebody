@@ -18,6 +18,8 @@ from ..billing.ledger import now_iso
 from ..billing.metering import Meter
 from ..billing.payments import CheckoutRequest, WebhookRejected
 from ..errors import ApiError
+from ..extraction import utc_day
+from ..security.ratelimit import client_ip
 from .models import (
     AccountResponse,
     CheckoutRequestBody,
@@ -61,11 +63,17 @@ def _ledger(rows: list[dict]) -> list[LedgerEntry]:
 
 @router.post("/accounts", response_model=CreateAccountResponse, status_code=201)
 def create_account(request: Request) -> CreateAccountResponse:
-    ip = request.client.host if request.client else "unknown"
-    if not request.app.state.account_limiter.allow(ip):
+    if not request.app.state.limits.create_account.allow("ip:" + client_ip(request)):
         raise ApiError(429, "RATE_LIMITED", "建立帳戶過於頻繁，請稍後再試。", retry_after=600)
     meter = _meter(request)
-    account_id, token = meter.create_account()
+    # Free signup credits are a ledger liability: cap how many accounts get them per UTC day
+    # across all IPs (proxy/IP rotation). Over the cap the account is created without them.
+    s = request.app.state.settings
+    grant = request.app.state.db.reserve_usage([("signup_day", utc_day(), s.daily_signup_grants)]) is None
+    account_id, token = meter.create_account(signup_credits=grant)
+    request.app.state.audit.record(
+        "account.create", request=request, account_id=account_id, signup_grant=grant
+    )
     return CreateAccountResponse(
         id=account_id, account_token=token, plan="free", balance=meter.store.balance(account_id)
     )
@@ -181,10 +189,12 @@ async def payment_webhook(provider_name: str, request: Request) -> PlainTextResp
     if len(body) > 64 * 1024:
         raise ApiError(413, "BODY_TOO_LARGE", "資料過大。")
     headers = {k.lower(): v for k, v in request.headers.items()}
+    audit = request.app.state.audit
     try:
         event = provider.parse_webhook(headers, body)
     except WebhookRejected as e:
         log.warning("rejected %s webhook (%s)", provider_name, e)
+        audit.record("payment.webhook", "rejected", request=request, provider=provider.name)
         raise ApiError(400, "WEBHOOK_REJECTED", "通知驗證失敗。") from None
     meter = _meter(request)
     store = meter.store
@@ -197,8 +207,22 @@ async def payment_webhook(provider_name: str, request: Request) -> PlainTextResp
         if event.status == "paid" and event.amount_twd != order["amount_twd"]:
             store.record_event(provider.name, event.event_key, order["id"], "amount_mismatch")
             log.error("%s webhook amount mismatch for order %s", provider_name, order["id"])
+            audit.record(
+                "payment.webhook", "amount_mismatch", request=request, account_id=order["account_id"]
+            )
             raise ApiError(400, "AMOUNT_MISMATCH", "付款金額不符。")
-        store.record_event(provider.name, event.event_key, order["id"], event.status)  # audit trail
+        # Replay protection: provider events are recorded under a unique key, and crediting is
+        # idempotent per order (apply_payment), so a redelivered or replayed notification can
+        # never credit twice. A duplicate "paid" still runs apply_payment, which is a no-op once
+        # the order is paid but completes it if the first delivery failed half-way.
+        fresh = store.record_event(provider.name, event.event_key, order["id"], event.status)
+        audit.record(
+            "payment.webhook",
+            event.status if fresh else "replay",
+            request=request,
+            account_id=order["account_id"],
+            provider=provider.name,
+        )
         if event.status != "paid":
             store.mark_order(order["id"], "failed", event.txn_id)
             return

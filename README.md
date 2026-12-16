@@ -71,11 +71,8 @@ curl -s -X POST localhost:8000/api/projects/$ID/extract -H "X-Edit-Token: $TOKEN
 | `PUT /projects/{id}/image` | raw body, `Content-Type: image/png\|jpeg\|webp`, size and pixel limits |
 | `GET /projects/{id}/image` | the normalised PNG (private, no-store) |
 | `POST /projects/{id}/extract` `{calibration?, units?}` | returns a draft plan and warnings, and doesn't save it. Passing calibration or units replays the stored pixel observations without a provider call |
-<<<<<<< HEAD
 | `POST /projects/{id}/scan?version=1` | import RoomPlan JSON, USDZ with embedded JSON, GLB or OBJ and persist the resulting plan |
 | `GET /catalog`, `GET /catalog/facets`, `GET /catalog/{id}` | browse, filter and look up furniture |
-| `DELETE /projects/{id}` | deletes the rows, files and cache entries |
-=======
 | `DELETE /projects/{id}` | deletes the rows, files, jobs, assets and cache entries |
 | `POST /projects/{id}/reconstructions` | photos or a short video → async 3D reconstruction job → editable draft plan |
 | `POST /projects/{id}/model3d` | floor plan (+ plan JSON) → async high-quality 3D model job, cross-checked against the plan |
@@ -86,7 +83,6 @@ curl -s -X POST localhost:8000/api/projects/$ID/extract -H "X-Edit-Token: $TOKEN
 | `POST /payments/webhook/{provider}` | signed payment notifications → idempotent credit |
 
 3D jobs, credits and payments: [docs/BACKEND_3D_BILLING.md](docs/BACKEND_3D_BILLING.md). Pricing and AI cost estimates (zh-TW, TWD): [docs/PRICING.md](docs/PRICING.md). Billing is off by default (`BILLING_ENABLED=false`); without `OPENAI_API_KEY` the reconstruction provider is a mock that returns a fixed demo room flagged `DEMO_RESULT`.
->>>>>>> wt/claude-backend2
 
 Every `/projects/{id}` route requires the edit token. There are no public read links in the pilot.
 

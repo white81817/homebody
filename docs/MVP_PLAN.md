@@ -1,6 +1,6 @@
 # homebody MVP Plan — 建商平面圖 → 立面圖 + 3D walkthrough
 
-*Companion to [AUDIT.md](./AUDIT.md). Date: 2026-12-17. Status: **revised after review** ([MVP_PLAN_REVIEW.md](./MVP_PLAN_REVIEW.md); see §11 for item-by-item reconciliation). Where §§1–10 below conflict with §0/§8/§11, §0/§8/§11 win. The owner additions in §§12–13 supersede earlier decisions on scans and furniture.*
+*Companion to [AUDIT.md](./AUDIT.md). Date: 2026-12-17. Status: **revised after review** ([MVP_PLAN_REVIEW.md](./MVP_PLAN_REVIEW.md); see §11 for item-by-item reconciliation). Where §§1–10 below conflict with §0/§8/§11, §0/§8/§11 win. The owner additions in §§12–14 supersede earlier decisions on scans, furniture, jobs and payments.*
 
 ## 0. Goal and definition of done
 
@@ -597,3 +597,16 @@ interface CatalogItem {
 
 ### 13.4 Frontend phasing
 F2 uses the generated API types from F1. Verify that moving and rotating one instance updates the footprint, 3D model and dimensioned elevation together, including after a save and reload.
+
+---
+
+## 14. Photo/video → 3D, floor plan → 3D models, credits and payments (owner additions, Dec 2026)
+
+These supersede §1.1 "Jobs: none" and §10 "Accounts, teams, payments" for the listed features only. The backend is implemented; the frontend isn't yet.
+
+- **Renters without a LiDAR scan** upload room photos or a short video. An async job asks the `ReconstructionProvider` (OpenAI `gpt-6.3-astra` by default; mock offline) for structured room geometry in mm plus a Blender script and/or GLB. The geometry becomes an editable draft through the same post-processing as scans, with confidence, estimated error and warnings attached (`plan.reconstruction`, `plan.scan`).
+- **Floor plan → high-quality 3D**: the same provider models the plan image plus the plan JSON. This can run in parallel with editing because the request may carry an unsaved draft. The plan stays the source of truth. The model's dimensions and GLB extents are cross-checked against it and mismatches become warnings.
+- **Jobs**: an SQLite `jobs` table and in-process asyncio tasks (no queue service), one API process.
+- **Accounts and credits**: wallet accounts separate from anonymous project tokens, an append-only credit ledger, reserve → commit/refund metering on every AI endpoint ahead of the existing spend guard, and entitlements per plan. PAYUNi is the default payment provider, with ECPay and Stripe as stubs.
+
+Contracts: [BACKEND_3D_BILLING.md](BACKEND_3D_BILLING.md). Pricing: [PRICING.md](PRICING.md).

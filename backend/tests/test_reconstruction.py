@@ -354,7 +354,7 @@ def test_interrupted_jobs_are_failed_and_refunded_on_startup(tmp_path) -> None:
             {"id": "job_stale0001", "project_id": pid, "kind": "floorplan_3d", "status": "running",
              "reservation_id": res.id, "created_at": "2026-01-01", "updated_at": "2026-01-01"}
         )  # fmt: skip
-        assert meter.store.balance(acct["id"]) == 520 - 120
+        assert meter.store.balance(acct["id"]) == 520 - 150
     with client_for(settings) as client:
         row = client.app.state.db.get_job(pid, "job_stale0001")
         assert row["status"] == "failed" and row["error_code"] == "INTERRUPTED"

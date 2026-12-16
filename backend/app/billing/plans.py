@@ -88,7 +88,7 @@ def default_config() -> BillingConfig:
             "floorplan_extract": 20,
             "photo_to_3d": 150,
             "video_to_3d": 180,
-            "astra_model": 120,
+            "astra_model": 150,
             "hq_render": 25,
             "export_elevation_dxf": 5,
         },

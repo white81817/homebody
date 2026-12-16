@@ -42,6 +42,12 @@ renders/
 # ...except committed synthetic test fixtures
 !backend/fixtures/*.png
 !frontend/e2e/fixtures/*.png
+# ...and the docs screenshots / synthetic model-test renders
+!docs/screenshots/*.png
+!docs/astra-test/*.png
 
 # Claude Code
 .claude/
+
+# Playwright
+frontend/playwright-report/

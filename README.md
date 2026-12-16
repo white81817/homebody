@@ -123,8 +123,9 @@ Run checks from `frontend/`.
 npm run lint
 npm test
 npm run build
-npm run test:e2e               # requires Playwright Chromium and backend/.venv
-E2E_PROD=1 npm run test:e2e    # after building, check FastAPI static serving
+npm run test:e2e               # Playwright; needs backend/.venv and `npx playwright install chromium`
 ```
 
-Playwright starts its own mock server and isolated project storage. To exercise the DOM test against a running local mock API with the built frontend mounted, use `HOMEBODY_TEST_PORT=8000 npm test -- src/App.test.tsx`.
+`npm run test:e2e` builds the frontend, then starts FastAPI with the mock provider (`.env` ignored, environment cleared), a temporary data directory and a free port, and serves the built SPA from it. The specs in `frontend/e2e/` cover the 範例平面圖 import, 2D correction and autosave, 3D orbit and walk, elevation SVG/DXF downloads, catalog style filtering and placement (checked in 2D, in the three.js scene and on the elevation), and RoomPlan JSON / GLB scan imports. Chromium runs with SwiftShader so WebGL works headless. Each run refreshes the 1440×900 screenshots in [`docs/screenshots/`](docs/screenshots). Set `E2E_SKIP_BUILD=1` to reuse an existing `dist/`, or `HOMEBODY_PYTHON` to use another interpreter.
+
+To exercise the DOM test against a running local mock API with the built frontend mounted, use `HOMEBODY_TEST_PORT=8000 npm test -- src/App.test.tsx`.

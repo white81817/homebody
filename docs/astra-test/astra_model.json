@@ -1,0 +1,53 @@
+{
+  "source": "floorplan.png",
+  "scale_px_per_mm": 0.1,
+  "origin_px": [150, 150],
+  "coordinates": "Plan millimetres from the upper left exterior wall axis intersection. +x right, +y down. Blender XYZ in metres = (x,8400-y,z)/1000. Finished floor z=0.",
+  "overall_mm": {"width":9600,"depth":8400},
+  "outside_faces_mm": {"width":9800,"depth":8600},
+  "dimension_strings_mm": {
+    "top_total":9600, "top":[3600,1800,4200],
+    "left_total":8400, "left":[3600,3600,1200],
+    "bottom":[1800,5400,2400]
+  },
+  "wall_height_mm":2800,
+  "rooms":[
+    {"name":"主臥室","width_mm":3600,"depth_mm":3600,"polygon_mm":[[0,0],[3600,0],[3600,3600],[0,3600]],"label_mm":[1730,1550],"approx_ping_printed":3.6,"finish":"Honey oak"},
+    {"name":"衛浴","width_mm":1800,"depth_mm":3600,"polygon_mm":[[3600,0],[5400,0],[5400,3600],[3600,3600]],"label_mm":[4360,1360],"approx_ping_printed":1.7,"finish":"Celadon ceramic"},
+    {"name":"臥室","width_mm":4200,"depth_mm":3600,"polygon_mm":[[5400,0],[9600,0],[9600,3600],[5400,3600]],"label_mm":[7500,1560],"approx_ping_printed":4.2,"finish":"Natural oak"},
+    {"name":"玄關","width_mm":1800,"depth_mm":1800,"polygon_mm":[[0,3600],[1800,3600],[1800,5400],[0,5400]],"label_mm":[980,4650],"approx_ping_printed":0.8,"finish":"Travertine"},
+    {"name":"餐廳","width_mm":5400,"depth_mm":1800,"polygon_mm":[[1800,3600],[7200,3600],[7200,5400],[1800,5400]],"label_mm":[4500,4500],"approx_ping_printed":2.6,"finish":"Blond ash"},
+    {"name":"客廳","width_mm":7200,"depth_mm":1800,"polygon_mm":[[0,5400],[7200,5400],[7200,7200],[0,7200]],"label_mm":[4430,6140],"approx_ping_printed":3.8,"finish":"Pale ash"},
+    {"name":"廚房","width_mm":2400,"depth_mm":3600,"polygon_mm":[[7200,3600],[9600,3600],[9600,7200],[7200,7200]],"label_mm":[8340,5350],"approx_ping_printed":2.3,"finish":"Mist limestone"},
+    {"name":"陽台","width_mm":9600,"depth_mm":1200,"polygon_mm":[[0,7200],[9600,7200],[9600,8400],[0,8400]],"label_mm":[4790,7650],"approx_ping_printed":2.8,"finish":"Bluestone"}
+  ],
+  "walls":[
+    {"id":"N","start_mm":[0,0],"end_mm":[9600,0],"thickness_mm":200,"type":"exterior"},
+    {"id":"S","start_mm":[0,8400],"end_mm":[9600,8400],"thickness_mm":200,"type":"balcony edge"},
+    {"id":"W","start_mm":[0,0],"end_mm":[0,8400],"thickness_mm":200,"type":"exterior"},
+    {"id":"E","start_mm":[9600,0],"end_mm":[9600,8400],"thickness_mm":200,"type":"exterior"},
+    {"id":"B","start_mm":[0,7200],"end_mm":[9600,7200],"thickness_mm":200,"type":"balcony facade"},
+    {"id":"H","start_mm":[0,3600],"end_mm":[9600,3600],"thickness_mm":120,"type":"partition"},
+    {"id":"P1","start_mm":[3600,0],"end_mm":[3600,3600],"thickness_mm":120,"type":"partition"},
+    {"id":"P2","start_mm":[5400,0],"end_mm":[5400,3600],"thickness_mm":120,"type":"partition"},
+    {"id":"K","start_mm":[7200,3600],"end_mm":[7200,7200],"thickness_mm":120,"type":"partition"},
+    {"id":"F1","start_mm":[0,5400],"end_mm":[1800,5400],"thickness_mm":120,"type":"partition"},
+    {"id":"F2","start_mm":[1800,3600],"end_mm":[1800,5400],"thickness_mm":120,"type":"partition"}
+  ],
+  "opening_convention":"Offset to rough opening from wall start, along increasing x or y. Hinge at start/end of opening. Heights and sills measured from finished floor.",
+  "openings":[
+    {"id":"D1","type":"door","wall":"W","offset_mm":3900,"width_mm":900,"sill_mm":0,"height_mm":2100,"hinge":"start","swing":"+x","room":"玄關"},
+    {"id":"D2","type":"door","wall":"H","offset_mm":2400,"width_mm":900,"sill_mm":0,"height_mm":2100,"hinge":"end","swing":"-y","room":"主臥室"},
+    {"id":"D3","type":"door","wall":"H","offset_mm":3900,"width_mm":800,"sill_mm":0,"height_mm":2100,"hinge":"start","swing":"-y","room":"衛浴"},
+    {"id":"D4","type":"door","wall":"H","offset_mm":5700,"width_mm":900,"sill_mm":0,"height_mm":2100,"hinge":"start","swing":"-y","room":"臥室"},
+    {"id":"D5","type":"sliding_door","wall":"K","offset_mm":600,"width_mm":1200,"sill_mm":0,"height_mm":2100,"room":"廚房"},
+    {"id":"D6","type":"sliding_door","wall":"B","offset_mm":1800,"width_mm":3600,"sill_mm":0,"height_mm":2200,"room":"陽台"},
+    {"id":"A1","type":"passage","wall":"F2","offset_mm":400,"width_mm":1200,"sill_mm":0,"height_mm":2800,"room":"玄關"},
+    {"id":"W1","type":"window","wall":"N","offset_mm":1200,"width_mm":1800,"sill_mm":900,"height_mm":1300,"room":"主臥室"},
+    {"id":"W2","type":"window","wall":"N","offset_mm":4200,"width_mm":600,"sill_mm":1500,"height_mm":700,"room":"衛浴"},
+    {"id":"W3","type":"window","wall":"N","offset_mm":6600,"width_mm":1800,"sill_mm":900,"height_mm":1300,"room":"臥室"},
+    {"id":"W4","type":"window","wall":"B","offset_mm":7800,"width_mm":1200,"sill_mm":1050,"height_mm":1150,"room":"廚房"}
+  ],
+  "confidence":0.95,
+  "notes":"960 px / 9600 mm and 840 px / 8400 mm agree. All room polygons and overall dimensions use wall axes, not clear floor area. Printed approximate ping values are transcribed only. The undimensioned foyer return and open dining/living division follow y=5400, inferred by extending the short wall. There is no wall between dining and living. The passage at x=1800 is open to full height. Widths and offsets read from linework are nominal, roughly ±10 mm. Drawing top is called N for convenience only. All walls including the heavy balcony perimeter are modelled at 2800 mm, with cutaway render views. Actual balcony enclosure, all opening heights, sills, glazing, frame profiles, floor build-up, materials and colours are assumptions. No ceiling or furniture shown."
+}

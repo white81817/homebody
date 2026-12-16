@@ -19,7 +19,7 @@ import numpy as np
 from ..api.models import CrossCheck, CrossCheckMismatch
 from ..plan import schema as s
 from ..scans.mesh import glb_triangles
-from .base import RoomGeometry
+from .base import GRoom, RoomGeometry
 
 Dim = Literal["width", "depth", "height"]
 
@@ -57,6 +57,35 @@ def glb_extents(data: bytes) -> tuple[int, int, int] | None:
 def _horizontal(a: tuple[float, float], b: tuple[float, float]) -> list[tuple[Dim, float, float]]:
     pa, pb = sorted(a, reverse=True), sorted(b, reverse=True)
     return [("width", pa[0], pb[0]), ("depth", pa[1], pb[1])]
+
+
+def _match_rooms(plan_rooms: list[s.Room], geo_rooms: list[GRoom]):
+    """Pair model rooms with plan rooms one-to-one.
+
+    Names repeat on real plans (several 室 / 陽台), so a plain name lookup pairs
+    every model room with the *last* plan room of that name and reports false
+    mismatches. Candidates share the exact name; among them the nearest label
+    anchor wins when both sides have one, otherwise plan order is kept.
+    """
+    used: set[int] = set()
+    pairs = []
+    for gr in geo_rooms:
+        cands = [i for i, r in enumerate(plan_rooms) if i not in used and r.name.strip() == gr.name.strip()]
+        if not cands:
+            pairs.append((gr, None))
+            continue
+        pick = cands[0]
+        if gr.label_at is not None:
+            anchored = [i for i in cands if plan_rooms[i].label_at is not None]
+            if anchored:
+                pick = min(
+                    anchored,
+                    key=lambda i: (plan_rooms[i].label_at.x - gr.label_at.x) ** 2
+                    + (plan_rooms[i].label_at.y - gr.label_at.y) ** 2,
+                )
+        used.add(pick)
+        pairs.append((gr, plan_rooms[pick]))
+    return pairs
 
 
 def cross_check(
@@ -103,9 +132,7 @@ def cross_check(
                 compare("overall", "glb", dim, p, m)
             compare("overall", "glb", "height", ph, glb_ext[2])
     if geometry is not None:
-        by_name = {r.name.strip(): r for r in plan.rooms}
-        for gr in geometry.rooms:
-            room = by_name.get(gr.name.strip())
+        for gr, room in _match_rooms(plan.rooms, geometry.rooms):
             if room is None:
                 unmatched.append(gr.name)
                 continue

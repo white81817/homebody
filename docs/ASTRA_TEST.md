@@ -128,3 +128,84 @@ All lengths are in mm. Δ is Astra minus ground truth, in the order shown. Furni
 The reported nominal sizes match after rounding. Astra identified the desk as a possible floating shelf and modelled only a 30 mm top. The reference gives the work surface height. It gives no independent measurements for the top thickness, headboard, furniture locations or slab details. The window height and head are related quantities, and the door height was the scale assumption. Counting every zero as an independent success would overstate the result.
 
 **Scale and limitations.** This was one synthetic, untextured scene with a standard door and sill. Astra assumed a 2100 mm door, which matched the rendered height by construction. Its fitted 1500 mm camera height matched too. It used a common perspective lens across the five views, reported heavy occlusion in photo 4 and rounded the fit to plausible sizes. Real photos with nonstandard elements, clutter and lens distortion will generally be less accurate. Absolute scale needs a verified reference such as a measured door height, a visible A4 sheet or LiDAR. For example, with the same proportions and a 2000 mm door, the estimated width would be 3800 × 2000 / 2100 ≈ 3619 mm, a shift of 181 mm.
+
+## Real data, API
+
+**Summary.** This test ran the app's own API paths against `gpt-6.3-astra` over the OpenAI API: `POST /projects/{id}/extract` for floor plans, `POST /projects/{id}/reconstructions` for photos, and `POST /projects/{id}/model3d` for plan → 3D. It used 8 real Taiwanese floor plans and 4 photo sets from public listings. On clean, single-unit line drawings or furnished plans of simple layouts, the extraction traced the walls, rooms and openings well (P3, P4, P7, P8). It did poorly on multi-unit floor plates, on plans whose interior partitions are dashed, and on large furnished plans where partitions are hidden behind furniture (P1, P5, P6). **None of the 8 plans printed dimensions, so every extraction came back with an assumed scale (`SCALE_ASSUMED`, `needsCalibration: true`).** Absolute sizes in mm are therefore unverified, and users must calibrate before export. Photo reconstruction produced plausible room layouts. It reported its own error as ±300–500 mm and flagged duplicate or mismatched photos correctly. The whole run cost about **US$2.18–2.27**, well under the US$10 cap.
+
+### Setup
+
+- **Model:** `gpt-6.3-astra`. `GET /v1/models/gpt-6.3-astra` returned 200 with id `gpt-6.3-astra`. Extraction used `/v1/chat/completions` and reconstruction used `/v1/responses`, with `VISION_PROVIDER=openai` and `OPENAI_MODEL=gpt-6.3-astra`. The key came from the environment and was never printed or written to a file.
+- **Pricing** (OpenAI pricing page, Standard tier, per 1M tokens): input US$8.00, cached input US$0.40, cache write US$10.00, output US$40.00. The Batch tier is half of that.
+- **Cost logging:** a small `httpx` hook on the local server logged each API call's tokens, latency and status. Cost = input × 8 + output × 40 per 1M. Almost all input tokens were cache writes, so the upper bound prices all input at the US$10 cache-write rate.
+- **Prompts:** the PR branch prompts as of `8d40196` (extraction `2026-12-17.1`, reconstruction `2026-12-17.recon1`).
+- **Blender:** Blender isn't installed on the test box, so every reconstruction job stored the generated Blender script and geometry JSON but didn't execute them (`blender: "stored"`). No GLB was produced, so only the geometry JSON was cross-checked.
+- **Ground truth:** read by eye from each drawing. None of the plans has printed dimensions or per-room areas, so there is no metric ground truth. Accuracy below covers room count and separation, room names, opening detection and outline shape. It does not cover absolute mm.
+
+### Sources (public listings and contract PDFs; images not committed)
+
+| ID | Source |
+|---|---|
+| P1 | 齊興_緻 pre-sale contract, MOI 實價登錄 attachment: https://mlvr.land.moi.gov.tw/download/G1A011304150002-00/2-1%E9%A0%90%E5%AE%9A%E8%B2%B7%E8%B3%A3%E5%A5%91%E7%B4%84%E6%9B%B8(%E4%BF%AE%E6%AD%A3%E5%BE%8C).pdf (floor plan with units A1/A2/A3) |
+| P2, P3 | 東明社會住宅招租手冊, p. 7 (二房型 and 三房型 diagrams). The public URL wasn't recovered |
+| P4 | https://newhouse.591.com.tw/137407/layout (鈞貴極馥 A5, coloured furniture plan) |
+| P5 | https://newhouse.591.com.tw/121199 (曉陽明2奇岩欣境, E1-2房4F, 67.76 坪, coloured) |
+| P6 | https://newhouse.591.com.tw/124851 (吉美富徠, 13–14F plan, units A and B) |
+| P7 | https://sale.591.com.tw/home/house/detail/2/20798144.html (also on 21372645; B/W line plan) |
+| P8 | https://newhouse.591.com.tw/136187/layout (群和 FUTURE LINK E 戶) |
+| L1 | https://rent.591.com.tw/22429171 (loft living room, 3 photos) |
+| L2 | https://rent.591.com.tw/22514168 (bedroom 1331房, 3 photos) |
+| L3 living | https://rent.591.com.tw/22514168 (shared living room; photos b and c are the same image) |
+| L3 suite | https://rent.591.com.tw/22471708 (three different rooms labelled 2F套房, 2F雅房, 3F雅房) |
+
+### Floor-plan extraction
+
+Latency is the API call time. Cost uses the Standard rates above.
+
+| Plan | Type | Latency | Tokens in/out | Cost | Rooms out (expected) | Openings out (D/W/SD/O) | Names | Result |
+|---|---|---:|---|---:|---|---|---|---|
+| P1 | contract floor plate, 3 units, dashed lines | 20.6 s | 2040/1300 | $0.068 | 1 (A2 is one open unit with 2 balconies) | 5/0/0/0 | 2 × 陽台 orphaned | ⚠️ Picked unit A2 only and said so in its notes. Outline and balconies are right, but A2 became one room and the balcony labels weren't attached. Scale came out at 40 mm/px |
+| P2 | social-housing 2-room diagram | 20.3 s | 1710/1526 | $0.075 | 4 (5 closed: 浴廁, 廚房, 2 臥室, 陽台 + open living) | 6/2/1/0 | 浴廁, 廚房; 2 bedrooms unnamed; 玄關/餐廳/陽台 orphaned | ⚠️ Good walls. The balcony wasn't closed into a room, and the red labels are partly cut off in the source (「客」, 「臥」) |
+| P3 | social-housing 3-room diagram | 30.6 s | 1665/1871 | $0.088 | 6 (7 closed: 2 浴廁, 廚房, 3 臥室, 陽台) | 8/5/0/0 | mostly right; merged space named 玄關/餐廳/客/浴廁 | ⚠️ Good outline, doors and windows. The top-right 臥室 wasn't separated (its label is orphaned), and a 浴廁 label was merged into the living-space name |
+| P4 | coloured furniture plan, A5 25 坪 | 17.2 s | 1656/1215 | $0.062 | 5 (5) | 5/4/0/0 | none printed, all unnamed | ✅ Rooms separated correctly, including the balcony and 2 baths |
+| P5 | coloured 67.76 坪, 3–4 rooms, angled corner | 23.5 s | 1690/1755 | $0.084 | 6, one of them 143 m² (about 4 bedrooms + living/dining + baths) | 2/5/3/1 | none printed | ❌ Outer outline with the angled corner is right, but the bedrooms weren't separated: one polygon covers living, dining and bedrooms. Only 2 doors were found |
+| P6 | architectural plan, units A + B, dashed partitions | 23.9 s | 1656/1341 | $0.067 | 8 small/large (unit A: several rooms) | 2/5/0/0 | 陽台 | ❌ Picked unit A only. The dashed interior partitions weren't turned into walls, so one 98 m² space remains. Scale came out at 66.7 mm/px |
+| P7 | B/W line plan, multi-room | 24.2 s | 1899/2022 | $0.096 | 12 (12) | 9/2/2/1 | 廳, 室 ×4, 廚房, 廁 ×2, 陽台 ×3 as printed | ✅ Best result: all rooms, doors with swings, windows and sliding doors |
+| P8 | furnished 1-room plan | 13.2 s | 1656/803 | $0.045 | 3 (3: bath, living/kitchen, bedroom) | 0/1/1/2 | none printed | ✅ Correct |
+
+- **Rooms:** 3 of 8 plans had the right room separation (P4, P7, P8). P1 got unit A2's outline but no interior separation. P2 and P3 each missed one room. P5 and P6 failed.
+- **Scale:** 8 of 8 got `SCALE_ASSUMED` (outer wall thickness taken as 200 mm). mm/px ranged from 18.2 to 66.7 depending on image resolution, so sizes in mm can't be trusted before calibration. There was no dimension string to check against.
+- **Openings:** doors and windows were found on the line plans (P3, P7). On coloured furniture plans, doors are often hidden by furniture or drawn faintly (P5: 2 doors).
+- **Multi-unit images:** when a drawing showed several units, the model chose one and explained the choice in its notes. It didn't ask the user.
+
+### Photos → 3D and plan → 3D
+
+| Run | Input | Latency (job) | Tokens in/out | Cost | Output | Assessment |
+|---|---|---:|---|---:|---|---|
+| R1 | L1 loft living, 3 photos | 85.7 s | 3314/5387 | $0.242 | 客廳 3500 × 4650 + 玄關 950 × 1000, bbox 3800 × 5950, 1 window, 1 door; confidence 0.72, self-estimated ±350 mm | Plausible L-shaped layout with stairs noted but the upper floor not invented. Scale from the washer, door and floor tiles |
+| R2 | L2 bedroom, 3 photos | 60.9 s | 4987/3927 | $0.197 | 臥室 2575 × 3875, 1 window, 1 door; confidence 0.71, ±300 mm | Plausible. It noticed that photo c shows different furniture and bedding and relied on photos a and b |
+| R3 | L3 shared living, 3 photos (b = c) | 55.7 s | 3870/3696 | $0.179 | 客廳 3400 × 3450, 1 opening, 1 door, 1 high window, 1 sliding door; confidence 0.63, ±400 mm | Plausible. It reported that photos b and c are identical, leaving only 2 viewpoints |
+| R4 | L3 suite, 3 photos of different rooms | 55.6 s | 3209/3877 | $0.181 | 3 separate rooms side by side; confidence 0.44, ±500 mm | Correctly refused to merge different rooms. The listing labels (2F/3F) appear in the room names |
+| M1 | P7 plan → 3D, extracted plan **not saved** | 15.0 s | 2030/535 | $0.038 | empty model, confidence 0.0 | ⚠️ The job succeeded but modelled nothing, because the project had no saved plan. The UI should block this or use the extraction draft |
+| M2 | P7 plan → 3D, saved plan v2 | 115.1 s | 5887/9685 | $0.435 | 12 rooms; bbox 16130 × 16890 vs plan | ✅ Geometry matches the plan room by room. The cross-check reported 8 false `MODEL_DIMENSION_MISMATCH` warnings (see fix below) |
+| M3 | P3 plan → 3D, saved plan v2 | 90.1 s | 4067/7412 | $0.329 | 6 rooms; cross-check ok, 15 comparisons | ✅ Faithful transcription. It kept the extraction's own gaps and noted them |
+
+### Fix on this branch
+
+`cross_check` matched model rooms to plan rooms **by exact name** (`{r.name: r}`). Real plans repeat names such as 室 and 陽台, so every model room with that name was compared with the *last* plan room of that name. That produced the 8 false mismatches in M2, with differences up to +118%. Rooms are now paired one-to-one: same name, nearest `labelAt` when both sides have one, otherwise plan order. Re-running M2's saved geometry gives 0 mismatches (27 comparisons), and M3 is unchanged (ok). A regression test covers duplicate names: `test_crosscheck_matches_duplicate_room_names_one_to_one`. The backend suite passes, with 3 skipped.
+
+### Spend
+
+15 API calls, all HTTP 200: 8 extractions and 7 reconstruction or model3d jobs. That's 41,336 input and 46,352 output tokens, for **US$2.18** at Standard rates, or **US$2.27** if all input is billed as cache writes. No failed or retried calls were logged. The earlier model-availability check isn't in this log and adds a negligible amount.
+
+### Verdict
+
+- **Real floor plans:** usable as a first draft for clean single-unit drawings (about 4–6 of 8 were good or close). It isn't reliable for multi-unit plates, dashed partitions or large furnished plans. Scale is always assumed, so calibration is mandatory. Room names are only as good as the printed labels, and coloured plans usually have none.
+- **Real photos:** plausible layouts and honest uncertainty (confidence 0.44–0.72, self-estimated ±300–500 mm). There is no measured ground truth, so metric accuracy is unknown. Treat the output as approximate and ask the user for one measured length.
+- **Plan → 3D:** faithful to the saved plan. It needs the plan to be saved first.
+
+### Recommended product changes
+
+1. **Require calibration and offer a scale hint.** Block export and 3D until the user confirms one known length or enters the unit's 坪數 or total area. When the title prints an area (for example 「67.76坪」), use it to propose a scale and show the implied area next to it.
+2. **Handle multi-unit images and weak partitions.** Detect several units or a floor plate and ask the user to crop or pick a unit instead of silently choosing one. Prompt the model to treat dashed interior partitions as walls, or as optional walls flagged for review. Add a post-processing check that flags one room covering most of the unit (as in P5 and P6) as 「房間未分割」.
+3. **Guard `model3d` on unsaved plans, and improve naming.** Reject `model3d` (or use the latest extraction draft) when the saved plan has no walls, instead of returning an empty success. Join split vertical labels (「客」「廳」) and assign names to unnamed rooms from furniture cues with low confidence. Keep the cross-check fix from this branch.

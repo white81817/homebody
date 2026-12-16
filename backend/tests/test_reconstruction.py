@@ -551,6 +551,58 @@ def test_crosscheck_is_rotation_agnostic_and_respects_tolerance() -> None:
     assert not cc.ok and cc.mismatches[0].diff_mm == 140
 
 
+def test_crosscheck_matches_duplicate_room_names_one_to_one() -> None:
+    # Real plans repeat names (室, 陽台). Each model room must be compared with its
+    # own plan room, not with whichever plan room of that name comes last.
+    plan = s.PlanV1.model_validate_json((FIXTURES / "sample_2r2l.expected.json").read_text())
+    rooms = [r for r in plan.rooms if r.label_at is not None][:2]
+    assert len(rooms) == 2
+    a, b = rooms
+    a.name = b.name = "室"
+    plan.rooms = [a, b]
+
+    def ext(r):
+        xs = [p.x for p in r.polygon]
+        ys = [p.y for p in r.polygon]
+        return max(xs) - min(xs), max(ys) - min(ys)
+
+    geo = RoomGeometry.model_validate(
+        {
+            "overallConfidence": 1,
+            "rooms": [
+                {
+                    "name": "室",
+                    "labelAt": {"x": b.label_at.x, "y": b.label_at.y},
+                    "widthMm": ext(b)[0],
+                    "depthMm": ext(b)[1],
+                },
+                {
+                    "name": "室",
+                    "labelAt": {"x": a.label_at.x, "y": a.label_at.y},
+                    "widthMm": ext(a)[0],
+                    "depthMm": ext(a)[1],
+                },
+                {"name": "陽台", "widthMm": 1000, "depthMm": 1000},
+            ],
+        }
+    )
+    cc = cross_check(plan, geo, None, tolerance_pct=0, tolerance_mm=0, plan_version=1)
+    assert cc.compared == 4 and cc.mismatches == [] and cc.unmatched_rooms == ["陽台"]
+
+    # without label anchors, duplicates pair in plan order and a real error is still reported
+    geo2 = RoomGeometry.model_validate(
+        {
+            "overallConfidence": 1,
+            "rooms": [
+                {"name": "室", "widthMm": ext(a)[0], "depthMm": ext(a)[1]},
+                {"name": "室", "widthMm": ext(b)[0] + 900, "depthMm": ext(b)[1]},
+            ],
+        }
+    )
+    cc = cross_check(plan, geo2, None, tolerance_pct=5, tolerance_mm=150, plan_version=1)
+    assert len(cc.mismatches) == 1 and cc.mismatches[0].diff_mm == 900
+
+
 def test_to_plan_rejects_empty_geometry_and_keeps_unplaced_openings() -> None:
     current = s.empty_plan("p1", "x", "2026-01-01")
     info = s.ReconstructionInfo(

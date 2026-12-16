@@ -286,3 +286,11 @@ def test_settings_never_read_secrets_from_files_other_than_env():
     s = Settings(_env_file=None, homebody_signing_key="x" * 40, openai_api_key="sk-abc")
     assert "sk-abc" not in repr(s) and "x" * 40 not in repr(s)
     assert os.environ.get("HOMEBODY_SIGNING_KEY") is None  # test isolation (conftest)
+
+
+def test_cors_dev_origin_is_not_trusted_in_production(tmp_path):
+    origin = {"Origin": "http://localhost:5173", "Access-Control-Request-Method": "PUT"}
+    with client_for(make_settings(tmp_path)) as c:
+        assert c.options("/api/projects/x", headers=origin).headers.get("access-control-allow-origin")
+    with client_for(prod(tmp_path)) as c:
+        assert "access-control-allow-origin" not in c.options("/api/projects/x", headers=origin).headers

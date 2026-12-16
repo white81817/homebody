@@ -137,10 +137,12 @@ def create_app(
         security_headers.apply(request, response.headers, hsts_max_age=settings.hsts_max_age)
         return response
 
-    if settings.cors_origins:
+    # The SPA is same-origin; in production plain-http origins (e.g. the dev default) are dropped.
+    cors_origins = [o for o in settings.cors_origins if not (settings.production and o.startswith("http://"))]
+    if cors_origins:
         app.add_middleware(
             CORSMiddleware,
-            allow_origins=settings.cors_origins,
+            allow_origins=cors_origins,
             allow_methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=[
                 "Content-Type",

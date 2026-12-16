@@ -13,7 +13,7 @@ import pytest
 from apiutil import CountingProvider, client_for, make_settings, new_project, upload
 from conftest import FIXTURES
 from PIL import Image
-from test_reconstruction import ScriptedProvider, wait_job
+from test_reconstruction import wait_job
 
 from app.reconstruction import media
 from app.reconstruction.mock import MockReconstructionProvider
@@ -64,8 +64,7 @@ def test_floor_plan_upload_is_stored_and_sent_without_metadata(tmp_path):
 
 
 def test_room_photos_reach_the_provider_without_metadata(tmp_path):
-    provider = ScriptedProvider(MockReconstructionProvider._payload() if hasattr(MockReconstructionProvider, "_payload") else None)
-    rp = MockReconstructionProvider()
+    rp = MockReconstructionProvider(FIXTURES)
     captured = []
     orig = rp.reconstruct
 
@@ -74,7 +73,6 @@ def test_room_photos_reach_the_provider_without_metadata(tmp_path):
         return await orig(req, timeout_s=timeout_s)
 
     rp.reconstruct = spy
-    del provider
     with client_for(make_settings(tmp_path), reconstruction_provider=rp) as c:
         pid, h = new_project(c)
         files = [("files", ("IMG_0001.jpg", GPS_JPEG, "image/jpeg"))] * 2

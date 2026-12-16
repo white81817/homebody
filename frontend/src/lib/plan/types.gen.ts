@@ -3,10 +3,52 @@
 
 export const PLAN_SCHEMA_ID = "homebody.plan/1" as const;
 
+export interface AssetModel {
+  kind: "asset";
+  url: string;
+  license: "CC0" | "CC-BY";
+  attribution: string;
+}
+
 export interface CalibrationInput {
   a: PxPoint;
   b: PxPoint;
   lengthMm: number;
+}
+
+export interface CatalogFacets {
+  styles: string[];
+  categories: string[];
+}
+
+export interface CatalogItem {
+  id: string;
+  slug: string;
+  nameZh: string;
+  nameOriginal: string;
+  brand: string;
+  retailer: string;
+  category: string;
+  styleTags: string[];
+  widthMm: number;
+  depthMm: number;
+  heightMm: number;
+  price: number;
+  currency: "TWD";
+  productUrl: string;
+  model: ParametricModel | AssetModel;
+  source: string;
+  externalId: string;
+  dimsVerified?: boolean;
+  priceVerified?: boolean;
+  updatedAt: string;
+}
+
+export interface CatalogPage {
+  items: CatalogItem[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface Column {
@@ -83,6 +125,25 @@ export interface Extraction {
   unplacedOpenings?: UnplacedOpening[];
 }
 
+export interface FurnitureInstance {
+  id: string;
+  catalogId: string;
+  /** Footprint centre in plan mm. */
+  at: Pt;
+  /** Clockwise degrees from back facing -y. Editor snaps to 15 degrees. */
+  rotation: number;
+  /** Editable millimetre snapshot, independent of later catalogue updates. */
+  size: FurnitureSize;
+  elevation?: number;
+  label?: string | null;
+}
+
+export interface FurnitureSize {
+  w: number;
+  d: number;
+  h: number;
+}
+
 export interface HealthResponse {
   status: "ok" | "degraded";
   db: boolean;
@@ -133,6 +194,12 @@ export interface Opening {
   confidence?: number | null;
 }
 
+export interface ParametricModel {
+  kind: "parametric";
+  primitive: "box" | "sofa" | "bed" | "shelf" | "table" | "chair" | "wardrobe" | "desk" | "lamp";
+  params?: Record<string, number | boolean | string>;
+}
+
 export interface PlanV1 {
   schema?: "homebody.plan/1";
   id: string;
@@ -146,11 +213,13 @@ export interface PlanV1 {
   columns?: Column[];
   annotations?: DimensionAnnotation[];
   extraction?: Extraction | null;
+  scan?: ScanInfo | null;
+  furniture?: FurnitureInstance[] | null;
   meta: Meta;
 }
 
 export interface PlanWarning {
-  code: "SCALE_ASSUMED" | "SCALE_INCONSISTENT" | "SCALE_SINGLE_AXIS" | "UNITS_AMBIGUOUS" | "OPENING_UNATTACHED" | "OPENING_OVERLAP" | "WALL_TOO_SHORT" | "ANGLED_WALL" | "DANGLING_WALL" | "UNLABELED_ROOM" | "ORPHAN_LABEL" | "COLLAPSED_ROOM" | "AREA_MISMATCH" | "COLUMN_NOT_MODELED" | "NO_ROOMS" | "OUT_OF_IMAGE";
+  code: "SCAN_APPROXIMATE" | "WALL_THICKNESS_ASSUMED" | "SCALE_ASSUMED" | "SCALE_INCONSISTENT" | "SCALE_SINGLE_AXIS" | "UNITS_AMBIGUOUS" | "OPENING_UNATTACHED" | "OPENING_OVERLAP" | "WALL_TOO_SHORT" | "ANGLED_WALL" | "DANGLING_WALL" | "UNLABELED_ROOM" | "ORPHAN_LABEL" | "COLLAPSED_ROOM" | "AREA_MISMATCH" | "COLUMN_NOT_MODELED" | "NO_ROOMS" | "OUT_OF_IMAGE";
   /** zh-TW, shown in the UI. */
   message: string;
   refs?: string[];
@@ -206,6 +275,28 @@ export interface SaveProjectRequest {
 export interface SaveProjectResponse {
   version: number;
   issues: Issue[];
+}
+
+export interface ScanInfo {
+  format: "roomplan" | "usdz" | "glb" | "obj";
+  approximate: boolean;
+  warnings?: PlanWarning[];
+  unplacedOpenings?: ScanOpening[];
+}
+
+export interface ScanOpening {
+  type: "door" | "sliding_door" | "window" | "opening";
+  a: Pt;
+  b: Pt;
+  height: number;
+  sill: number;
+}
+
+export interface ScanResponse {
+  version: number;
+  issues: Issue[];
+  plan: PlanV1;
+  warnings: PlanWarning[];
 }
 
 export interface Source {

@@ -1,6 +1,7 @@
 """SQLite persistence (stdlib sqlite3, WAL). Short transactions only.
 
 Tables
+- catalog           furniture records with stable source identity
 - projects          one row per project; plan JSON + optimistic version
 - extraction_cache  raw provider output keyed by (pixel sha, provider, model, prompt)
 - usage_counters    persistent spend counters (survive restarts)
@@ -15,6 +16,15 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS catalog (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    search_text TEXT NOT NULL,
+    item_json TEXT NOT NULL,
+    UNIQUE(source, external_id)
+);
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..catalog import CatalogItem
 from ..plan.schema import Model, PlanV1, PlanWarning, PxPoint
 from ..plan.validate import Issue
 
@@ -94,3 +95,20 @@ class HealthResponse(Model):
     status: Literal["ok", "degraded"]
     db: bool
     storage: bool
+
+
+class ScanResponse(SaveProjectResponse):
+    plan: PlanV1
+    warnings: list[PlanWarning]
+
+
+class CatalogPage(Model):
+    items: list[CatalogItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class CatalogFacets(Model):
+    styles: list[str]
+    categories: list[str]

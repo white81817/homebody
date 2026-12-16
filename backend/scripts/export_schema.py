@@ -46,6 +46,9 @@ TS_MODELS = [
     api.ExtractResponse,
     api.ConfigResponse,
     api.HealthResponse,
+    api.ScanResponse,
+    api.CatalogPage,
+    api.CatalogFacets,
 ]
 
 
@@ -90,6 +93,9 @@ def _ts(node: dict[str, Any]) -> str:
         if "properties" in node:
             return _interface_body(node, indent="  ")
         extra = node.get("additionalProperties")
+        patterns = node.get("patternProperties", {})
+        if extra is None and len(patterns) == 1:
+            extra = next(iter(patterns.values()))
         return f"Record<string, {_ts(extra) if isinstance(extra, dict) else 'unknown'}>"
     return "unknown"
 

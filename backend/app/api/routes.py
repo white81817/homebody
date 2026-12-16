@@ -12,8 +12,10 @@ import time
 from collections import defaultdict, deque
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Header, Request, Response
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ..config import Settings
 from ..db import Database
@@ -23,6 +25,7 @@ from ..images import ALLOWED_CONTENT_TYPES, PreparedImage, normalize_image
 from ..plan.postprocess import Calibration, postprocess
 from ..plan.schema import SCHEMA_ID, PlanV1, empty_plan
 from ..plan.validate import output_issues
+from ..scans import import_scan
 from ..storage import LocalStorage
 from ..vision.base import PROMPT_VERSION
 from ..vision.raw import RawExtraction
@@ -38,6 +41,7 @@ from .models import (
     ProjectResponse,
     SaveProjectRequest,
     SaveProjectResponse,
+    ScanResponse,
 )
 
 router = APIRouter(prefix="/api")
@@ -192,13 +196,21 @@ def get_project(project: Project, response: Response) -> ProjectResponse:
 def save_project(project: Project, body: SaveProjectRequest, request: Request) -> SaveProjectResponse:
     if body.plan.id != project["id"]:
         raise ApiError(422, "PLAN_ID_MISMATCH", "平面資料與專案不符。")
+    ids = {item.catalog_id for item in body.plan.furniture or []}
+    if ids and not request.app.state.catalog.contains_all(ids):
+        raise ApiError(422, "UNKNOWN_CATALOG_ID", "找不到家具目錄中的項目。")
+    version, plan = _save(project, body.plan, body.version, request)
+    return SaveProjectResponse(version=version, issues=output_issues(plan))
+
+
+def _save(project: dict, plan: PlanV1, version: int, request: Request) -> tuple[int, PlanV1]:
     now = now_iso()
-    plan = body.plan.model_copy(update={"meta": body.plan.meta.model_copy(update={"updated_at": now})})
+    plan = plan.model_copy(update={"meta": plan.meta.model_copy(update={"updated_at": now})})
     plan_json = plan.to_json()
     if len(plan_json.encode()) > request.app.state.settings.max_plan_bytes:
         raise ApiError(413, "PLAN_TOO_LARGE", "平面資料過大。")
     new_version = request.app.state.db.save_plan(
-        project["id"], body.version, plan_json, plan.name or project["name"], now
+        project["id"], version, plan_json, plan.name or project["name"], now
     )
     if new_version is None:
         current = request.app.state.db.get_project(project["id"])
@@ -208,7 +220,7 @@ def save_project(project: Project, body: SaveProjectRequest, request: Request) -
             "此專案已在其他視窗被修改。請先下載您目前的版本，再重新載入。",
             extra={"currentVersion": current["version"] if current else None},
         )
-    return SaveProjectResponse(version=new_version, issues=output_issues(plan))
+    return new_version, plan
 
 
 @router.delete("/projects/{project_id}", status_code=204)
@@ -218,7 +230,92 @@ def delete_project(project: Project, request: Request) -> Response:
     return Response(status_code=204)
 
 
-# --- image ----------------------------------------------------------------
+# --- bounded uploads ------------------------------------------------------
+
+
+async def _upload_stream(request: Request, s: Settings):
+    declared = request.headers.get("content-length")
+    too_large = ApiError(413, "UPLOAD_TOO_LARGE", f"檔案超過 {s.max_upload_bytes // (1024 * 1024)} MB 上限。")
+    if declared and declared.isdigit() and (len(declared) > 20 or int(declared) > s.max_upload_bytes):
+        raise too_large
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > s.max_upload_bytes:
+            raise too_large
+        yield chunk
+
+
+async def _upload_bytes(request: Request, s: Settings, *, multipart: bool = False) -> bytes:
+    stream = _upload_stream(request, s)
+    if multipart:
+        try:
+            form = await MultiPartParser(request.headers, stream, max_files=1, max_fields=0).parse()
+        except (MultiPartException, ValueError) as exc:
+            raise ApiError(400, "INVALID_UPLOAD", "請以 file 欄位上傳單一掃描檔案。") from exc
+        try:
+            upload = form.get("file")
+            if not isinstance(upload, UploadFile):
+                raise ApiError(400, "INVALID_UPLOAD", "請以 file 欄位上傳單一掃描檔案。")
+            data = await upload.read()
+        finally:
+            await form.close()
+    else:
+        data = b"".join([chunk async for chunk in stream])
+    if not data:
+        raise ApiError(400, "EMPTY_UPLOAD", "沒有收到檔案。")
+    return data
+
+
+@router.post(
+    "/projects/{project_id}/scan",
+    response_model=ScanResponse,
+    response_model_exclude_none=True,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                    }
+                },
+            },
+        }
+    },
+)
+async def upload_scan(
+    project: Project,
+    request: Request,
+    response: Response,
+    version: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+) -> ScanResponse:
+    ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if ctype not in {
+        "",
+        "application/octet-stream",
+        "multipart/form-data",
+        "application/json",
+        "application/zip",
+        "model/vnd.usdz+zip",
+        "model/gltf-binary",
+        "model/obj",
+        "text/plain",
+    }:
+        raise ApiError(415, "UNSUPPORTED_TYPE", "請上傳 RoomPlan JSON、USDZ、OBJ 或 GLB。")
+    data = await _upload_bytes(request, request.app.state.settings, multipart=ctype == "multipart/form-data")
+
+    def convert_and_save():
+        current = PlanV1.model_validate_json(project["plan_json"])
+        plan = import_scan(data, current, now_iso())
+        saved, plan = _save(project, plan, project["version"] if version is None else version, request)
+        return ScanResponse(plan=plan, version=saved, issues=output_issues(plan), warnings=plan.scan.warnings)
+
+    response.headers["Cache-Control"] = "private, no-store"
+    return await run_in_threadpool(convert_and_save)
 
 
 @router.put("/projects/{project_id}/image", response_model=ImageInfo)
@@ -230,20 +327,9 @@ async def upload_image(
     ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if ctype not in ALLOWED_CONTENT_TYPES:
         raise ApiError(415, "UNSUPPORTED_TYPE", "僅支援 PNG、JPEG 或 WebP 圖片。")
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > s.max_upload_bytes:
-        raise ApiError(413, "UPLOAD_TOO_LARGE", f"檔案超過 {s.max_upload_bytes // (1024 * 1024)} MB 上限。")
-    buf = bytearray()
-    async for chunk in request.stream():
-        buf.extend(chunk)
-        if len(buf) > s.max_upload_bytes:
-            raise ApiError(
-                413, "UPLOAD_TOO_LARGE", f"檔案超過 {s.max_upload_bytes // (1024 * 1024)} MB 上限。"
-            )
-    if not buf:
-        raise ApiError(400, "EMPTY_UPLOAD", "沒有收到圖片。")
+    data = await _upload_bytes(request, s)
     prepared = await run_in_threadpool(
-        normalize_image, bytes(buf), max_pixels=s.max_image_pixels, max_edge=s.max_image_edge
+        normalize_image, data, max_pixels=s.max_image_pixels, max_edge=s.max_image_edge
     )
     image_id = secrets.token_hex(8)
     storage: LocalStorage = request.app.state.storage

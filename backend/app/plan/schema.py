@@ -205,6 +205,8 @@ class DimensionAnnotation(Model):
 
 
 WarningCode = Literal[
+    "SCAN_APPROXIMATE",
+    "WALL_THICKNESS_ASSUMED",
     "SCALE_ASSUMED",
     "SCALE_INCONSISTENT",
     "SCALE_SINGLE_AXIS",
@@ -252,6 +254,43 @@ class Extraction(Model):
     )
 
 
+class ScanOpening(Model):
+    type: OpeningType
+    a: Pt
+    b: Pt
+    height: Annotated[int, Field(gt=0, le=20_000)]
+    sill: Annotated[int, Field(ge=0, le=20_000)]
+
+
+class ScanInfo(Model):
+    format: Literal["roomplan", "usdz", "glb", "obj"]
+    approximate: bool
+    warnings: list[PlanWarning] = Field(default_factory=list, max_length=MAX_WARNINGS)
+    unplaced_openings: list[ScanOpening] = Field(default_factory=list, max_length=MAX_OPENINGS)
+
+
+FurnitureLength = Annotated[int, Field(gt=0, le=20_000)]
+
+
+class FurnitureSize(Model):
+    w: FurnitureLength
+    d: FurnitureLength
+    h: FurnitureLength
+
+
+class FurnitureInstance(Model):
+    id: Id
+    catalog_id: Id
+    at: Pt
+    """Footprint centre in plan mm."""
+    rotation: Annotated[float, Field(ge=-360, le=360)]
+    """Clockwise degrees from back facing -y. Editor snaps to 15 degrees."""
+    size: FurnitureSize
+    """Editable millimetre snapshot, independent of later catalogue updates."""
+    elevation: Annotated[int, Field(ge=0, le=20_000)] = 0
+    label: Annotated[str, Field(max_length=120)] | None = None
+
+
 class Meta(Model):
     created_at: Annotated[str, Field(max_length=40)]
     updated_at: Annotated[str, Field(max_length=40)]
@@ -272,12 +311,14 @@ class PlanV1(Model):
         default_factory=list
     )
     extraction: Extraction | None = None
+    scan: ScanInfo | None = None
+    furniture: Annotated[list[FurnitureInstance], Field(max_length=1000)] | None = None
     meta: Meta
 
     @model_validator(mode="after")
     def _ids_and_refs(self) -> PlanV1:
         seen: set[str] = set()
-        for group in (self.walls, self.openings, self.rooms, self.columns):
+        for group in (self.walls, self.openings, self.rooms, self.columns, self.furniture or []):
             for item in group:
                 if item.id in seen:
                     raise ValueError(f"duplicate id {item.id!r}")

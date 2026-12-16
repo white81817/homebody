@@ -7,7 +7,7 @@ import zlib
 from statistics import median
 from typing import Annotated
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from ..errors import ApiError
 from ..plan.geometry import P, add, scale, sub
@@ -64,6 +64,8 @@ def read_room(data: bytes) -> CapturedRoom:
     if len(data) > MAX_JSON:
         raise ValueError("large room")
     room = CapturedRoom.model_validate_json(data)
+    if any(w.height < 500 for w in room.walls):
+        raise ValueError("invalid wall height")
     if len({w.story for w in room.walls + room.doors + room.windows + room.openings}) != 1:
         raise ValueError("multiple stories")
     if len(room.doors) + len(room.windows) + len(room.openings) > 500:
@@ -82,7 +84,7 @@ def embedded_room(data: bytes) -> CapturedRoom:
                     continue
                 try:
                     return read_room(archive.read(member))
-                except ValidationError:
+                except ValueError:
                     continue
     except (zipfile.BadZipFile, ValueError, RuntimeError, EOFError, zlib.error, OSError):
         pass

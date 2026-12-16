@@ -12,7 +12,7 @@ import time
 from collections import defaultdict, deque
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Header, Request, Response
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -288,7 +288,10 @@ async def _upload_bytes(request: Request, s: Settings, *, multipart: bool = Fals
     },
 )
 async def upload_scan(
-    project: Project, request: Request, response: Response, version: int | None = None
+    project: Project,
+    request: Request,
+    response: Response,
+    version: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
 ) -> ScanResponse:
     ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if ctype not in {

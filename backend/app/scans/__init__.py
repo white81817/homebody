@@ -44,11 +44,13 @@ def _build(data: bytes, fmt: str, current: s.PlanV1, now: str) -> s.PlanV1:
                     sub(a, origin), sub(b, origin), thickness if 50 <= thickness <= 600 else 120, "interior"
                 )
             )
+        floor = room.floor
         for kind, group in (("door", room.doors), ("window", room.windows), ("opening", room.openings)):
             for surface in group:
                 a, b = surface.endpoints()
-                observations.append((kind, surface, sub(a, origin), sub(b, origin)))
-    final, walls = build_walls(work, [(a, b) for _, _, a, b in observations], warn)
+                sill = max(0, round(1000 * (surface.bottom - floor)))
+                observations.append((kind, surface.height, sill, sub(a, origin), sub(b, origin)))
+    final, walls = build_walls(work, [(a, b) for _, _, _, a, b in observations], warn)
     if not walls or len(walls) > s.MAX_WALLS:
         raise ValueError("no usable walls or too many intersections")
     if room is not None:
@@ -58,15 +60,12 @@ def _build(data: bytes, fmt: str, current: s.PlanV1, now: str) -> s.PlanV1:
             midpoint = scale(add(f.a, f.b), 0.5)
             index = min(range(len(work)), key=lambda i: _distance_sq(midpoint, work[i]))
             w.height = room.walls[index].height
-        floor = room.floor
     else:
         for w in walls:
             w.confidence = 0.4
     placed, unplaced = [], []
     order = {w.id: i for i, w in enumerate(final)}
-    for kind, surface, a, b in observations:
-        height = surface.height
-        sill = max(0, round(1000 * (surface.bottom - floor)))
+    for kind, height, sill, a, b in observations:
         host = host_opening(final, a, b)
         if not host:
             unplaced.append(s.ScanOpening(type=kind, a=mm_pt(a), b=mm_pt(b), height=height, sill=sill))

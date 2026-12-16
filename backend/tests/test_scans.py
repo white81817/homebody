@@ -186,3 +186,27 @@ def test_scan_caps_for_multipart_and_derived_plan(tmp_path):
         r = c.post(url, headers=h, content=ROOM)
         assert r.status_code == 413 and r.json()["error"]["code"] == "PLAN_TOO_LARGE"
         assert c.get(f"/api/projects/{pid}", headers=h).json()["version"] == 1
+
+
+@pytest.mark.parametrize("bad", [{"story": 1}, {"dimensions": [0, 2, 0]}, {"transform": [0] * 16}])
+def test_rejects_mixed_storeys_or_invalid_surface(project, bad):
+    c, path, h = project
+    room = json.loads(ROOM)
+    room["walls"][0].update(bad)
+    r = c.post(path + "/scan", headers=h, json=room)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "INVALID_SCAN"
+
+
+def test_archive_expansion_budget(project):
+    c, path, h = project
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("metadata.json", b" " * (4 * 1024 * 1024))
+        archive.writestr("room.json", ROOM)
+    r = c.post(path + "/scan", headers=h, content=buf.getvalue())
+    assert r.status_code == 422 and r.json()["error"]["code"] == "SCAN_UNSUPPORTED"
+
+
+def test_scan_version_bounded(project):
+    c, path, h = project
+    assert c.post(path + "/scan?version=99999999999999999999", headers=h, content=ROOM).status_code == 422

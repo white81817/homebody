@@ -123,3 +123,19 @@ export function walk(space: Space, p: P, delta: P) {
   }
   return p
 }
+/**
+ * Plan direction with the longest walkable line of sight from `p` (24 samples), so walk mode
+ * starts looking into the home instead of at the nearest wall.
+ */
+export function lookout(space: Space, p: P): P {
+  let best: P = [0, -1],
+    reach = -1
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * 2 * Math.PI
+    const d: P = [Math.cos(a), Math.sin(a)]
+    let r = 0
+    while (r < 30000 && space.clear(add(p, scale(d, r + 100)))) r += 100
+    if (r > reach) [best, reach] = [d, r]
+  }
+  return best
+}

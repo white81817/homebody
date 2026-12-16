@@ -27,7 +27,7 @@ it('builds actual room slabs, wall sections and walk ceilings', async () => {
 it('moves the first-person camera across D2, resets keys on blur and exits', async () => {
   let camera!: Camera
   const exit = vi.fn()
-  const scene = await create(<Walker space={space} start={[2850, 4300]} exit={exit} />, {
+  const scene = await create(<Walker space={space} start={[2850, 4300]} facing={[0, -1]} exit={exit} />, {
     onCreated: (s) => {
       camera = s.camera
     },

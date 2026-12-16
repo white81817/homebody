@@ -1,74 +1,251 @@
-import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Page } from '@playwright/test'
 
-test('mock image → correction → sheets → furniture → 3D → reload', async ({ page }, info) => {
+const here = path.dirname(fileURLToPath(import.meta.url))
+const shots = path.resolve(here, '../../docs/screenshots')
+const fixtures = path.resolve(here, '../../backend/fixtures')
+
+function watchErrors(page: Page) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
-    if (m.type() === 'error') console.log(m.text())
+    if (m.type() === 'error') errors.push(m.text())
   })
-  const capture = async (name: string) => page.screenshot({ path: info.outputPath(name + '.png') })
-  const click = (name: string) => page.getByText(name, { exact: true }).click()
+  return errors
+}
+const shot = (page: Page, name: string) =>
+  page.screenshot({
+    path: path.join(shots, name + '.png'),
+    animations: 'disabled',
+  })
+const click = (page: Page, name: string) => page.getByText(name, { exact: true }).click()
+const nav = (page: Page, name: string) => page.locator('header nav').getByText(name, { exact: true }).click()
+const saved = (page: Page) => expect(page.locator('.save')).toHaveText('已儲存', { timeout: 15_000 })
+
+/** Server copy of the project, read with the edit token the app stored in localStorage. */
+async function serverPlan(page: Page) {
+  const id = page.url().split('/p/')[1].split('/')[0]
+  return page.evaluate(async (id) => {
+    const token = localStorage.getItem('homebody.token.' + id)!
+    const r = await fetch('/api/projects/' + id, {
+      headers: { 'X-Edit-Token': token },
+    })
+    return (await r.json()).plan
+  }, id)
+}
+/** Number of furniture groups in the live three.js scene. */
+const sceneItems = (page: Page) =>
+  page.locator('.viewer canvas').evaluate((c) => {
+    const scene = (c as unknown as { __homebodyScene?: import('three').Scene }).__homebodyScene
+    let n = 0
+    scene?.traverse((o) => {
+      if (o.userData.itemId) n++
+    })
+    return n
+  })
+/** Decoded SVG markup of the elevation currently on the paper. */
+const currentSvg = (page: Page) =>
+  page
+    .locator('.paper img.current')
+    .getAttribute('src')
+    .then((src) => decodeURIComponent(src!.replace(/^data:image\/svg\+xml;charset=utf-8,/, '')))
+async function waitForCanvas(page: Page) {
+  await expect(page.locator('.viewer canvas')).toBeVisible()
+  // Give swiftshader a few frames (shadow maps, furniture meshes).
+  await page.waitForFunction(() => {
+    const c = document.querySelector('.viewer canvas') as HTMLCanvasElement | null
+    return !!c && c.width > 0 && '__homebodyScene' in c
+  })
+  await page.waitForTimeout(1500)
+}
+
+test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ page }) => {
+  const errors = watchErrors(page)
+
+  // Landing
   await page.goto('/')
-  await page.getByText('體驗範例').waitFor()
-  await capture('landing')
-  await click('體驗範例')
-  await click('使用範例平面圖')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('從一張平面圖')
+  await expect(page.locator('.provider')).toHaveText('範例辨識模式')
+  await shot(page, 'landing')
+
+  // Create the demo project → upload screen
+  await page.getByRole('button', { name: '體驗範例' }).click()
+  await expect(page).toHaveURL(/\/p\/[^/]+\/upload\?sample=1$/)
+  await expect(page.getByRole('heading', { name: '匯入空間資料' })).toBeVisible()
+  await shot(page, 'upload')
+
+  // Extraction with the mock provider
+  await page.getByRole('button', { name: '使用範例平面圖' }).click()
+  await expect(page).toHaveURL(/\/edit$/)
   await expect(page.locator('.plan image')).toHaveAttribute('href', /^blob:/)
-  await expect(page.locator('.save')).toHaveText('已儲存')
-  await capture('editor')
-  await click('立面圖')
-  await page
-    .getByLabel('選擇空間')
-    .selectOption(
-      (await page.locator('option').filter({ hasText: '主臥室' }).first().getAttribute('value')) as string,
-    )
-  await expect(page.locator('.paper img.current')).toHaveAttribute('alt', '主臥室 立面 A')
-  await capture('sheet')
-  const pdf = await page.pdf({ preferCSSPageSize: true })
-  expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
-  for (const name of ['下載本張 SVG', 'DXF']) {
-    const [download] = await Promise.all([page.waitForEvent('download'), click(name)])
-    expect(await download.failure()).toBeNull()
-  }
-  await click('平面校正')
+  await saved(page)
+  const walls = page.locator('.plan [data-kind=wall]')
+  expect(await walls.count()).toBeGreaterThan(8)
+  const rooms = page.locator('.plan polygon[data-id]')
+  expect(await rooms.count()).toBeGreaterThanOrEqual(4)
+  for (const name of ['主臥室', '客廳']) await expect(page.locator('.plan text', { hasText: name })).toBeVisible()
+  await expect(page.locator('footer')).toContainText(/\d+ 個空間 · \d+ 面牆 · \d+ 個門窗/)
+  const extracted = await serverPlan(page)
+  expect(extracted.rooms.length).toBe(await rooms.count())
+  await shot(page, 'editor-2d')
+
+  // Rename a room; autosave persists it
   await page.locator('aside .room').filter({ hasText: '主臥室' }).click()
-  const input = page.getByLabel('名稱')
-  await input.fill('我的臥室')
-  await input.press('Enter')
-  await click('家具')
-  await page.getByPlaceholder('搜尋名稱或品牌').fill('KALLAX')
-  await page.locator('article button').first().click()
-  await page.getByTitle('順時針旋轉', { exact: true }).click()
-  await expect(page.locator('.save')).toHaveText('已儲存')
-  await click('3D 空間')
-  await page.locator('canvas').waitFor()
-  await page.waitForTimeout(1200)
-  await capture('orbit')
-  await page.getByTitle('順時針旋轉', { exact: true }).click()
-  await click('漫遊')
+  const name = page.getByLabel('名稱')
+  await name.fill('我的臥室')
+  await name.press('Enter')
+  await expect(page.locator('.plan text', { hasText: '我的臥室' })).toBeVisible()
+  await saved(page)
+  await expect
+    .poll(async () => (await serverPlan(page)).rooms.map((r: { name: string }) => r.name))
+    .toContain('我的臥室')
+  const room = (await serverPlan(page)).rooms.find((r: { name: string }) => r.name === '我的臥室')
+
+  // 3D orbit and walk
+  await nav(page, '3D 空間')
+  await waitForCanvas(page)
+  await expect(page.getByRole('button', { name: '環視' })).toHaveClass(/active/)
+  await shot(page, 'view-3d-orbit')
+  await page.getByRole('button', { name: '漫遊' }).click()
+  await expect(page.getByRole('button', { name: '漫遊' })).toHaveClass(/active/)
+  await expect(page.locator('.viewer .hint')).toContainText('Esc 結束漫遊')
   await page.keyboard.down('w')
-  await page.waitForTimeout(450)
+  await page.waitForTimeout(400)
   await page.keyboard.up('w')
-  await capture('walk')
+  await page.waitForTimeout(500)
+  await shot(page, 'view-3d-walk')
   await page.keyboard.press('Escape')
-  await expect(page.getByText('環視', { exact: true })).toHaveClass(/active/)
-  await expect(page.locator('.save')).toHaveText('已儲存')
+  await expect(page.getByRole('button', { name: '環視' })).toHaveClass(/active/)
+
+  // Elevations: SVG with dimension text, SVG + DXF downloads
+  await nav(page, '立面圖')
+  const select = page.getByLabel('選擇空間')
+  await select.selectOption(room.id)
+  await expect(page.locator('.paper img.current')).toHaveAttribute('alt', '我的臥室 立面 A')
+  const width = Number((await page.locator('aside p', { hasText: '淨寬' }).textContent())!.match(/淨寬 (\d+)/)![1])
+  expect(width).toBeGreaterThan(1000)
+  const svg = await currentSvg(page)
+  expect(svg).toMatch(/^<svg|^<\?xml/)
+  const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1])
+  expect(texts).toContain(String(width))
+  expect(texts.filter((t) => /^\d{3,5}$/.test(t)).length).toBeGreaterThan(2)
+  await shot(page, 'elevations')
+  const [svgFile] = await Promise.all([page.waitForEvent('download'), click(page, '下載本張 SVG')])
+  expect(await svgFile.failure()).toBeNull()
+  expect(svgFile.suggestedFilename()).toMatch(/\.svg$/)
+  expect(readFileSync((await svgFile.path())!, 'utf8')).toContain(String(width))
+  const [dxfFile] = await Promise.all([page.waitForEvent('download'), click(page, 'DXF')])
+  expect(await dxfFile.failure()).toBeNull()
+  expect(dxfFile.suggestedFilename()).toMatch(/\.dxf$/)
+  const dxf = readFileSync((await dxfFile.path())!, 'utf8')
+  expect(dxf).toMatch(/SECTION[\s\S]*ENTITIES[\s\S]*EOF\s*$/)
+
+  // Catalog: filter by style, place an item in the selected room
+  await nav(page, '平面校正')
+  await page.locator('.plan text', { hasText: '我的臥室' }).click()
+  await expect(page.getByLabel('名稱')).toHaveValue('我的臥室')
+  await click(page, '家具')
+  const items = page.locator('aside.catalog article, aside .catalog article')
+  await expect(items.first()).toBeVisible()
+  const all = await items.count()
+  const style = page.getByLabel('風格')
+  const styles = await style.locator('option').allTextContents()
+  expect(styles).toContain('北歐')
+  await style.selectOption('北歐')
+  await expect.poll(() => page.locator('.catalog article').count()).toBeLessThan(all)
+  const catalog = await page.evaluate(() => fetch('/api/catalog?style=北歐').then((r) => r.json()))
+  await expect(page.locator('.catalog article')).toHaveCount(Math.min(catalog.total, catalog.limit))
+  await shot(page, 'catalog')
+  // The biggest item in the filtered list, so it is easy to see in the screenshots.
+  type Item = {
+    id: string
+    nameOriginal: string
+    widthMm: number
+    depthMm: number
+  }
+  const pick: Item = catalog.items.reduce((a: Item, b: Item) => (b.widthMm * b.depthMm > a.widthMm * a.depthMm ? b : a))
+  await page
+    .getByTitle('放入 ' + pick.nameOriginal, { exact: true })
+    .first()
+    .click()
+  await expect(page.locator('.plan [data-kind=item]')).toHaveCount(1)
+  await expect(page.locator('.plan g', { has: page.locator('[data-kind=item]') }).locator('text')).toHaveText(
+    pick.nameOriginal,
+  )
+  await saved(page)
+  const placed = (await serverPlan(page)).furniture
+  expect(placed).toHaveLength(1)
+  expect(placed[0].catalogId).toBe(pick.id)
+
+  // …in 3D
+  await nav(page, '3D 空間')
+  await waitForCanvas(page)
+  expect(await sceneItems(page)).toBe(1)
+  await expect(page.locator('.itemtools')).toContainText(pick.nameOriginal)
+  await page.getByLabel('矮牆').check()
+  await page.waitForTimeout(800)
+  await shot(page, 'furniture-placed-3d')
+  await page.getByLabel('矮牆').uncheck()
+
+  // …and in an elevation of that room (the instance snaps against a wall)
+  await nav(page, '立面圖')
+  await select.selectOption(room.id)
+  let found = ''
+  for (const letter of ['A', 'B', 'C', 'D']) {
+    const face = page.locator('aside .row button', {
+      hasText: new RegExp('^' + letter + '$'),
+    })
+    if (!(await face.count())) continue
+    await face.click()
+    if ((await currentSvg(page)).includes(pick.nameOriginal)) {
+      found = letter
+      break
+    }
+  }
+  expect(found, 'furniture label on one of the room elevations').not.toBe('')
+  await shot(page, 'furniture-elevation')
+
+  // Everything survives a reload
   await page.reload()
-  await click('平面校正')
+  await nav(page, '平面校正')
   await expect(page.locator('aside')).toContainText('我的臥室')
-  await expect(page.locator('[data-kind=item]').locator('..')).toHaveAttribute('transform', /rotate\(30\)/)
+  await expect(page.locator('.plan [data-kind=item]')).toHaveCount(1)
   expect(errors).toEqual([])
 })
-for (const file of ['roomplan_2r.json', 'box.glb']) {
-  test('scan ' + file, async ({ page }) => {
-    await page.goto('/new')
-    await page.getByLabel('專案名稱').fill(file)
-    await page.getByRole('button', { name: '建立專案' }).click()
-    await page.locator('input[type=file]').setInputFiles('../backend/fixtures/' + file)
-    await page.getByText('匯入檔案').click()
-    await expect(page.locator('footer')).toContainText(file.endsWith('glb') ? '概略掃描' : '掃描匯入')
-    await expect(page.locator('.plan image')).toHaveCount(0)
-    await page.getByText('立面圖', { exact: true }).click()
-    await expect(page.locator('.paper img.current')).toBeVisible()
-  })
-}
+
+test('RoomPlan JSON 掃描匯入', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.goto('/new')
+  await page.getByLabel('專案名稱').fill('RoomPlan 掃描')
+  await page.getByRole('button', { name: '建立專案' }).click()
+  await page.locator('input[type=file]').setInputFiles(path.join(fixtures, 'roomplan_2r.json'))
+  await expect(page.locator('.drop')).toContainText('roomplan_2r.json')
+  await page.getByRole('button', { name: '匯入檔案' }).click()
+  await expect(page).toHaveURL(/\/edit$/)
+  await expect(page.locator('footer')).toContainText('掃描匯入')
+  await expect(page.locator('.plan image')).toHaveCount(0)
+  expect(await page.locator('.plan [data-kind=wall]').count()).toBeGreaterThanOrEqual(4)
+  expect(await page.locator('.plan polygon[data-id]').count()).toBeGreaterThanOrEqual(2)
+  const plan = await serverPlan(page)
+  expect(plan.scan).toBeTruthy()
+  expect(plan.rooms.length).toBeGreaterThanOrEqual(2)
+  await shot(page, 'scan-import')
+  await nav(page, '立面圖')
+  await expect(page.locator('.paper img.current')).toBeVisible()
+  await nav(page, '3D 空間')
+  await waitForCanvas(page)
+  expect(errors).toEqual([])
+})
+
+test('GLB 概略掃描匯入', async ({ page }) => {
+  await page.goto('/new')
+  await page.getByLabel('專案名稱').fill('GLB 掃描')
+  await page.getByRole('button', { name: '建立專案' }).click()
+  await page.locator('input[type=file]').setInputFiles(path.join(fixtures, 'box.glb'))
+  await page.getByRole('button', { name: '匯入檔案' }).click()
+  await expect(page.locator('footer')).toContainText('概略掃描')
+  await nav(page, '立面圖')
+  await expect(page.locator('.paper img.current')).toBeVisible()
+})

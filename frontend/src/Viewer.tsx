@@ -6,7 +6,7 @@ import { Footprints, Box, RotateCcw } from 'lucide-react'
 import { type P, add, sub, scale, unit } from './lib/plan/geom'
 import { pt } from './lib/plan/derive'
 import type { FurnitureInstance, PlanV1, Pt } from './lib/plan/types.gen'
-import { buildSpace, spawn, walk, EYE, type Space } from './lib/plan/space'
+import { buildSpace, spawn, walk, lookout, EYE, type Space } from './lib/plan/space'
 import { replaceItem, snap } from './lib/furniture/snap'
 import type { Tools } from './Workspace'
 import FurnitureModel from './FurnitureModel'
@@ -106,7 +106,18 @@ export function Architecture({
     </>
   )
 }
-export function Walker({ space, start, exit }: { space: Space; start: P; exit: () => void }) {
+export function Walker({
+  space,
+  start,
+  exit,
+  facing,
+}: {
+  space: Space
+  start: P
+  exit: () => void
+  /** Initial plan direction; defaults to the longest open view from `start`. */
+  facing?: P
+}) {
   const { camera, gl } = useThree()
   const keys = useRef(new Set<string>())
   const pos = useRef(start)
@@ -115,7 +126,9 @@ export function Walker({ space, start, exit }: { space: Space; start: P; exit: (
       pressed = keys.current
     pos.current = start
     camera.position.set(start[0] / 1000, EYE / 1000, start[1] / 1000)
-    camera.rotation.set(0, 0, 0, 'YXZ')
+    // Forward in plan coordinates is (-sin(yaw), -cos(yaw)); face the longest open view.
+    const [dx, dy] = facing ?? lookout(space, start)
+    camera.rotation.set(0, Math.atan2(-dx, -dy), 0, 'YXZ')
     const clear = () => pressed.clear()
     function key(e: KeyboardEvent) {
       if (e.code === 'Escape') exit()
@@ -149,7 +162,7 @@ export function Walker({ space, start, exit }: { space: Space; start: P; exit: (
       canvas.removeEventListener('pointerdown', capture)
       canvas.removeEventListener('pointermove', look)
     }
-  }, [gl, camera, start, exit])
+  }, [gl, camera, start, exit, space, facing])
   useFrame((_, dt) => {
     const down = (a: string, b: string) => Number(keys.current.has(a) || keys.current.has(b))
     const forward = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')
@@ -273,6 +286,10 @@ export default function Viewer(tools: Tools) {
         dpr={[1, 2]}
         camera={{ fov: 52, near: 0.025, far: 4000 }}
         fallback={<p>此瀏覽器不支援 WebGL，請啟用硬體加速。</p>}
+        onCreated={({ gl, scene }) => {
+          // Lets end-to-end tests inspect the rendered scene graph.
+          Object.assign(gl.domElement, { __homebodyScene: scene })
+        }}
       >
         <color attach="background" args={['#e5ede9']} />
         <hemisphereLight intensity={inside ? 2.25 : 1.85} color="#fffdf7" groundColor="#d4d2cc" />

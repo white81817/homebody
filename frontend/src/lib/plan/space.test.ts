@@ -11,7 +11,7 @@ import {
   updateOpening,
   updateRoom,
 } from './edit'
-import { buildSpace, spawn, walk } from './space'
+import { buildSpace, spawn, walk, lookout } from './space'
 import { outputIssues } from './issues'
 
 const plan = deriveRooms(loadSamplePlan()).plan
@@ -30,6 +30,13 @@ it('spawns in 玄關 and walks through the shared portal', () => {
   expect(start[0]).toBeLessThan(1800)
   expect(walk(space, start, [2400, 0])[0]).toBeCloseTo(start[0] + 2400)
   expect(walk(space, [2850, 3000], [0, 1200])).toEqual([2850, 4200])
+})
+it('starts walk mode facing through the 玄關 door into the living room', () => {
+  const start = spawn(space, plan.rooms!)!
+  const [dx] = lookout(space, start)
+  // 玄關 is a closet-sized room on the west side; the only long view is east through its door.
+  expect(dx).toBeGreaterThan(0.7)
+  expect(walk(space, start, [dx * 3000, 0])[0]).toBeGreaterThan(start[0] + 2000)
 })
 it('blocks walls, exterior exits, windows and jambs even at high speed', () => {
   expect(walk(space, [500, 4350], [-2000, 0])[0]).toBeGreaterThanOrEqual(350)

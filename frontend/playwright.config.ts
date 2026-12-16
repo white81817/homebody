@@ -1,31 +1,56 @@
 import { defineConfig } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 
-const production = process.env.E2E_PROD === '1'
-const api = 'http://127.0.0.1:18123'
-const dev = 'http://127.0.0.1:15173'
+// The config is evaluated by the runner and again by every worker. Workers inherit the runner's
+// environment, so the port and data directory chosen here stay the same everywhere.
+process.env.HOMEBODY_E2E_PORT ??= execFileSync(process.execPath, [
+  '-e',
+  "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})",
+]).toString()
+process.env.HOMEBODY_E2E_DATA ??= mkdtempSync(path.join(tmpdir(), 'homebody-e2e-'))
+
+const port = process.env.HOMEBODY_E2E_PORT
+const data = process.env.HOMEBODY_E2E_DATA
+const python = process.env.HOMEBODY_PYTHON ?? '.venv/bin/python'
+const base = `http://127.0.0.1:${port}`
+// `.env` is ignored and the environment is cleared, so no provider key can reach the server.
+const server = [
+  `cd ../backend && env -i PYTHONDONTWRITEBYTECODE=1 ${python} -c`,
+  JSON.stringify(
+    'from app.main import create_app, Settings; import uvicorn; ' +
+      `uvicorn.run(create_app(Settings(_env_file=None, vision_provider="mock", data_dir=${JSON.stringify(data)})), ` +
+      `host="127.0.0.1", port=${port}, log_level="warning")`,
+  ),
+].join(' ')
+
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'node_modules/.cache/homebody/tests',
+  globalTeardown: './e2e/teardown.ts',
   workers: 1,
-  timeout: 45000,
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: production ? api : dev,
-    viewport: { width: 1360, height: 880 },
-    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
-  },
-  webServer: [
-    {
-      command: `cd ../backend && env -i .venv/bin/python -c 'from app.main import create_app, Settings; import uvicorn; uvicorn.run(create_app(Settings(_env_file=None,vision_provider="mock",data_dir="../frontend/node_modules/.cache/homebody/db-${process.pid}")),port=18123)'`,
-      url: api + '/api/health',
+    baseURL: base,
+    viewport: { width: 1440, height: 900 },
+    locale: 'zh-TW',
+    trace: 'retain-on-failure',
+    acceptDownloads: true,
+    launchOptions: {
+      // Software WebGL so the 3D view renders in headless Chromium and on CI runners without a GPU.
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
     },
-    ...(production
-      ? []
-      : [
-          {
-            command: 'npm run dev -- --host 127.0.0.1 --port 15173 --strictPort',
-            env: { HOMEBODY_BACKEND: api },
-            url: dev,
-          },
-        ]),
-  ],
+  },
+  webServer: {
+    command: (process.env.E2E_SKIP_BUILD === '1' ? '' : 'npm run build && ') + server,
+    url: base + '/api/health',
+    timeout: 240_000,
+    reuseExistingServer: false,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  },
 })

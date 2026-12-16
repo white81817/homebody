@@ -122,3 +122,12 @@ def test_timeout_kills_the_process_group(tmp_path):
     path.chmod(0o755)
     res = run_blender(path, "import bpy\n", timeout_s=1, max_output_bytes=10**6, deny_network=False)
     assert res.error == "timeout"
+
+
+@pytest.mark.skipif(not DARWIN_SANDBOX, reason="macOS sandbox-exec only")
+def test_ffmpeg_runs_inside_the_same_profile(tmp_path):
+    from app.reconstruction.media import _contained
+
+    cmd = _contained(["/opt/homebrew/bin/ffmpeg", "-i", "x"], tmp_path)
+    assert cmd[:2] == ["/usr/bin/sandbox-exec", "-p"] and "(deny network*)" in cmd[2]
+    assert cmd[3:] == ["/opt/homebrew/bin/ffmpeg", "-i", "x"]

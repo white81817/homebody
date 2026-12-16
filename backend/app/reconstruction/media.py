@@ -13,7 +13,8 @@ with ``-f`` (no format probing, so playlists/concat scripts are never parsed),
 first video stream is decoded (``-map 0:v:0``; audio, subtitles, data streams,
 chapters and container metadata such as GPS ``©xyz`` atoms are dropped with
 ``-an -sn -dn -map_metadata -1 -map_chapters -1``), the tools run with a
-scrubbed environment and CPU/file-size limits, and every extracted frame is
+scrubbed environment and CPU/file-size limits (on macOS also inside the
+Blender Seatbelt profile), and every extracted frame is
 re-encoded through :func:`app.images.normalize_image` (pixels only).
 """
 
@@ -21,8 +22,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -36,7 +39,8 @@ from .base import Frame
 
 VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-m4v"}
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
-DEMUXERS = {"mp4": "mov", "webm": "matroska"}  # sniffed kind → forced ffmpeg demuxer
+DEMUXERS = {"mp4": "mov", "webm": "matroska"}
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"  # sniffed kind → forced ffmpeg demuxer
 
 
 def ffmpeg_available(ffmpeg_bin: str, ffprobe_bin: str) -> bool:
@@ -68,9 +72,21 @@ def _bad_video() -> ApiError:
     return ApiError(422, "VIDEO_UNREADABLE", "無法讀取影片，請改用 MP4/MOV 重新錄製或上傳照片。")
 
 
+def _contained(cmd: list[str], work: Path) -> list[str]:
+    """macOS: the same per-run Seatbelt profile as Blender (no network, no reads of
+    home/repo/data/other temp files, writes only in ``work``). Elsewhere: unchanged
+    (run the API in a container, see docs/DEPLOY.md)."""
+    if sys.platform != "darwin" or not Path(SANDBOX_EXEC).exists():
+        return cmd
+    from .blender import sandbox_profile
+
+    return [SANDBOX_EXEC, "-p", sandbox_profile(work, Path(cmd[0])), *cmd]
+
+
 def probe_duration(ffprobe_bin: str, path: Path, demuxer: str = "mov") -> float:
     cmd = [ffprobe_bin, "-v", "error", "-show_entries", "format=duration", "-of", "json"]
     cmd += _input_args(demuxer, path)
+    cmd = _contained(cmd, path.parent)
     try:
         out = subprocess.run(
             with_limits(cmd, 30, 1024 * 1024, "ffprobe"),
@@ -103,6 +119,7 @@ def video_frames(
     ffmpeg = shutil.which(ffmpeg_bin) or ffmpeg_bin
     ffprobe = shutil.which(ffprobe_bin) or ffprobe_bin
     with tempfile.TemporaryDirectory(prefix="hb-video-") as tmp:
+        tmp = os.path.realpath(tmp)
         src = Path(tmp) / "input.bin"  # server-chosen name, never the upload's filename
         src.write_bytes(data)
         duration = probe_duration(ffprobe, src, demuxer)
@@ -114,6 +131,7 @@ def video_frames(
             cmd += ["-map", "0:v:0", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"]
             cmd += ["-vf", f"fps={rate:.6f},scale='min({max_edge},iw)':-2", "-frames:v", str(count)]
             cmd += ["-fflags", "+bitexact", "-flags:v", "+bitexact", str(Path(tmp) / "f%03d.png")]
+            cmd = _contained(cmd, Path(tmp))
             subprocess.run(
                 with_limits(cmd, 120, 256 * 1024 * 1024, "ffmpeg"),
                 capture_output=True,

@@ -1,6 +1,6 @@
 # homebody MVP Plan — 建商平面圖 → 立面圖 + 3D walkthrough
 
-*Companion to [AUDIT.md](./AUDIT.md). Date: 2026-12-17. Status: **revised after review** ([MVP_PLAN_REVIEW.md](./MVP_PLAN_REVIEW.md); see §11 for item-by-item reconciliation). Where §§1–10 below conflict with §0/§8/§11, §0/§8/§11 win.*
+*Companion to [AUDIT.md](./AUDIT.md). Date: 2026-12-17. Status: **revised after review** ([MVP_PLAN_REVIEW.md](./MVP_PLAN_REVIEW.md); see §11 for item-by-item reconciliation). Where §§1–10 below conflict with §0/§8/§11, §0/§8/§11 win. The owner additions in §§12–13 supersede earlier decisions on scans and furniture.*
 
 ## 0. Goal and definition of done
 
@@ -109,7 +109,8 @@ interface PlanV1 {
   openings: Opening[]
   rooms: Room[]
   columns: Column[]                             // 柱: prominent on TW plans, affects elevations
-  furniture: FurnitureInstance[]
+  furniture?: FurnitureInstance[] | null
+  scan?: ScanInfo | null                          // provenance and warnings, §12
   annotations: DimensionAnnotation[]            // dimension strings read from the image (for audit/UI)
   extraction?: {
     provider: 'anthropic' | 'openai' | 'gemini' | 'mock'
@@ -157,7 +158,7 @@ interface Column { id: Id; polygon: Pt[]; confidence?: number }
 
 interface FurnitureInstance {
   id: Id
-  catalogId: string                             // key into static catalog
+  catalogId: string                             // stable id from GET /api/catalog
   at: Pt                                        // footprint centre
   rotation: number                              // degrees, 0 = "back" faces -y (toward top of plan)
   size: { w: Mm; d: Mm; h: Mm }                 // copied from catalog, user-overridable
@@ -182,7 +183,7 @@ interface Warning {
 ```
 
 **Revisions adopted from review (#3, #6, #7) — implemented in iteration 1:**
-- `furniture` is removed from v1 (deferred; adding an optional field later is non-breaking).
+- S1 and F1 add optional `scan` and `furniture` fields. Existing v1 plans can omit both.
 - `Room.edges[i] = {wallId, side} | null` describes polygon edge `polygon[i] → polygon[i+1]`; `side` is the wall side the room sees. Polygons are **clear (inside-face) polygons**, clockwise in y-down coordinates (positive shoelace area), and may contain collinear vertices where a wall run is split by a junction on the other side.
 - `Opening.assumed: ('height'|'sill'|'swing'|'width')[]` records which values were defaulted rather than observed/confirmed. `swing` is omitted when unknown (never guessed).
 - `extraction.unplacedOpenings[]` keeps openings that could not be hosted, with their pixel jambs, so the user can attach them manually. `extraction.needsCalibration` blocks metric output.
@@ -377,10 +378,7 @@ Sample unit (outer 9600 × 7800 mm, exterior 200, partitions 120):
   - Checked in tests with `dxf-parser` (vitest) and manually in LibreCAD and AutoCAD.
 
 ### 5.4 Furniture (`/p/:id/edit` furniture tab)
-- Static `catalog.zh-TW.json`, generated from the existing `seed_catalog.py` (33 items, cm→mm). Fields: `id, name, category, w, d, h, elevationDefault, shape`.
-- **Procedural 3D shapes** per `shape` (bed = base + headboard, sofa = seat + back + arms, cabinet = box + door lines, table = top + legs). No GLB pipeline in the MVP.
-- Place, rotate 90°/free, snap the back to the nearest wall face, duplicate. Items show in 2D (footprint + label), 3D, and elevations.
-- Add a few TW-specific built-ins: 系統衣櫃, 電視櫃, 鞋櫃, 吊櫃 (elevation 1500), 廚具 一字型.
+Use the catalog API and the placement rules in §13. The editor, elevation drawings and 3D scene all consume the same instance dimensions and position.
 
 ### 5.5 Optional AI styled render (M8)
 "Capture" grabs the current 3D view (`gl.domElement.toDataURL`) plus a depth/line pass. The user picks a style preset (北歐, 日式無印, 現代簡約, 工業風), then the backend `ImageStyleProvider` (same abstraction pattern, image-edit capable model, env key) returns an image. The mock provider applies a deterministic filter. This sits behind the `FEATURE_STYLED_RENDER` flag and has its own per-IP quota.
@@ -400,6 +398,8 @@ Every `/projects/{id}…` route requires `X-Edit-Token` (constant-time compare a
 | `PUT /projects/{id}/image` (raw body, `Content-Type: image/png|jpeg|webp`) | streamed upload with byte/pixel caps → normalised image metadata |
 | `GET /projects/{id}/image` | the normalised image (`Cache-Control: private, no-store`) |
 | `POST /projects/{id}/extract` (body `{calibration?, units?}`) | run provider (or replay stored observations when only recalibrating) → `{plan, warnings, needsCalibration, issues}`; never overwrites the saved plan |
+| `POST /projects/{id}/scan?version=…` | Import one raw or multipart scan and replace the plan with a version check. Returns the new version, saved plan, warnings and issues. |
+| `GET /catalog`, `GET /catalog/facets`, `GET /catalog/{id}` | Public item search, available styles and categories, and item details. See [backend contracts](BACKEND_SCAN_CATALOG.md). |
 | `DELETE /projects/{id}` | delete rows, image files and project-scoped cache entries |
 
 **Spend/concurrency guard (review #10):** kill switch `EXTRACTION_ENABLED`; global semaphore (`MAX_CONCURRENT_EXTRACTIONS`); single-flight per cache key so duplicate clicks cause one provider call; persistent SQLite counters reserved **before** dispatch — per-project (`PROJECT_EXTRACTION_LIMIT`) and global daily (`DAILY_EXTRACTION_LIMIT`); a repair retry reserves another unit; one end-to-end deadline (`EXTRACTION_TIMEOUT_S`, default 90 s, below proxy/client limits) covering preprocessing, provider and repair; no implicit HTTP retries; cache hits are free; errors map to zh-TW messages with a request id and never echo upstream text.
@@ -441,9 +441,9 @@ Deferred until after the pilot: ZIP, styled render, sharing, mobile, Safari, add
 
 | # | Iteration | Deliverables | Exit test |
 |---|---|---|---|
-| **S1** | **Scan importers (BE)** | `POST /api/projects/{id}/scan` (multipart, edit token): RoomPlan `CapturedRoom` JSON → `homebody.plan/1` walls/openings in mm; USDZ: unzip and look for embedded CapturedRoom JSON, else a clear `SCAN_UNSUPPORTED` error with how-to-export instructions; GLB: approximate floor-slice / bounding-wall heuristic, every wall flagged `LOW_CONFIDENCE` + `SCAN_APPROXIMATE`. Synthetic RoomPlan fixture + pytest goldens. | Synthetic `CapturedRoom` fixture → expected walls (±10 mm), doors/windows hosted with correct offset/width/sill/height; rooms derived. |
-| **S2** | **Scan upload UI (FE)** | Landing offers 「上傳平面圖」 or 「匯入 iPhone 掃描」; file picker accepting `.json,.usdz,.glb`; result goes into the same 2D correction editor (no source-image underlay; scale is exact, so calibration is skipped). | Upload the synthetic fixture → editor → 3D/elevations, Playwright. |
-| **F1** | **Catalog + import (BE)** | `furniture_catalog` table, `GET /api/catalog?style=&category=&q=`; `scripts/import_catalog.py` (JSON/CSV, validation, upsert by `(source, sourceId)`); ~25 IKEA seed items entered by dimensions, flagged `verify` where unsure. `homebody.plan/1` gains optional `furniture[]` (non-breaking). | Import is idempotent; invalid rows rejected with row numbers; seed loads. |
+| **S1** | **Scan importers (BE)** | `POST /api/projects/{id}/scan` (raw or multipart, edit token): RoomPlan `CapturedRoom` JSON → `homebody.plan/1` walls/openings in mm; USDZ: unzip and look for embedded CapturedRoom JSON, else a clear `SCAN_UNSUPPORTED` error with how-to-export instructions; GLB and OBJ use a cross-section at 1.2 m, low wall confidence and `SCAN_APPROXIMATE`. Synthetic RoomPlan fixture + pytest goldens. | Synthetic `CapturedRoom` fixture → expected walls (±10 mm), doors/windows hosted with correct offset/width/sill/height; rooms derived. |
+| **S2** | **Scan upload UI (FE)** | Landing offers 「上傳平面圖」 or 「匯入 iPhone 掃描」; file picker accepting `.json,.usdz,.glb,.obj`; result goes into the same 2D correction editor (no source-image underlay; scale comes from metre units, mesh results require manual review). | Upload the synthetic fixture → editor → 3D/elevations, Playwright. |
+| **F1** | **Catalog + import (BE)** | `catalog` table, `GET /api/catalog?style=&category=&q=`; `scripts/import_catalog.py` (JSON/CSV, validation, upsert by `(source, external_id)`); 24 IKEA seed items with separate dimension and price verification flags. `homebody.plan/1` gains optional `furniture[]` (non-breaking). | Import is idempotent; invalid rows rejected with row numbers; seed loads. |
 | **F2** | **Placement (FE)** | Catalog browser (style chips, category, price TWD, outbound link), drag-place in 2D, rotate with 15° snap, snap back-to-wall, same in 3D (drag on floor plane); parametric low-poly meshes sized to W/D/H; furniture in elevations as dimensioned outlines. | Place a PAX against 主臥室 wall A → 2D footprint, 3D box and elevation A outline with width 1000 all agree; persists across reload. |
 | **S3** | *(later)* **Native iOS RoomPlan capture app** | Swift app: RoomPlan session → exports `CapturedRoom` JSON + USDZ → uploads with the project edit token. Not built in the pilot. | — |
 
@@ -531,23 +531,23 @@ Item numbers refer to [MVP_PLAN_REVIEW.md](./MVP_PLAN_REVIEW.md). **Accepted** =
 
 | Input | Source | What we get | Pilot status |
 |---|---|---|---|
-| **RoomPlan `CapturedRoom` JSON** | iPhone/iPad Pro with LiDAR, Apple RoomPlan (iOS 16+). Exported by our future app or by apps that expose `CapturedRoom` as JSON (`JSONEncoder` on `CapturedRoom`) | `walls[]`, `doors[]`, `windows[]`, `openings[]`, `objects[]`, each with `dimensions` (x = width, y = height, z = depth, metres), a 4×4 column-major `transform` (world, metres, y-up) and `parentIdentifier` for openings → wall | **MVP (S1)**: exact importer |
-| **USDZ** | RoomPlan `export(to:)`, Polycam, 3D Scanner App | A zipped USD scene. RoomPlan USDZ names prims `Wall*/Door*/Window*/Opening*`; some apps embed the CapturedRoom JSON as a sidecar | **MVP if feasible**: unzip, look for an embedded `*.json` CapturedRoom; otherwise reject with `SCAN_UNSUPPORTED` and instructions to export JSON. Parsing binary `.usdc` is out of scope (needs the USD library). |
-| **GLB / OBJ** | Polycam, 3D Scanner App, Scaniverse | A mesh with no semantics | **MVP if feasible, approximate**: slice the mesh at ~1.0–1.2 m above the detected floor plane, fit axis-aligned segments to the slice (or fall back to the bounding rectangle), emit walls with `confidence ≤ 0.5` and `SCAN_APPROXIMATE`; no openings. Clearly labelled 「概略」 in the UI. |
+| **RoomPlan `CapturedRoom` JSON** | iPhone/iPad Pro with LiDAR, Apple RoomPlan (iOS 16+). Exported by our future app or by apps that expose `CapturedRoom` as JSON (`JSONEncoder` on `CapturedRoom`) | `walls[]`, `doors[]`, `windows[]`, `openings[]`, `objects[]`, each with `dimensions` (x = width, y = height, z = depth, metres), a 4×4 column-major `transform` (world, metres, y-up) and `parentIdentifier` for openings → wall | **S1** uses the measured geometry |
+| **USDZ** | RoomPlan `export(to:)`, Polycam, 3D Scanner App | A zipped USD scene. RoomPlan USDZ names prims `Wall*/Door*/Window*/Opening*`; some apps embed the CapturedRoom JSON as a sidecar | **S1** inspects the archive in memory for an embedded `*.json` CapturedRoom; otherwise reject with `SCAN_UNSUPPORTED` and instructions to export JSON. Parsing binary `.usdc` is out of scope (needs the USD library). |
+| **GLB / OBJ** | Polycam, 3D Scanner App, Scaniverse | A mesh with no semantics | **S1, approximate**. Slice 1.2 m above the lowest vertex. Fit axis-aligned runs and emit walls with confidence 0.4 and a `SCAN_APPROXIMATE` warning. Add openings manually. Clearly labelled 「概略」 in the UI. |
 | Photos of hand-drawn / rental-listing plans | Phone camera | Image | Same vision path as 建商平面圖 (§3); calibration is usually required. |
 
 ### 12.2 RoomPlan → plan mapping (deterministic, backend)
 - **Frame:** RoomPlan world is metres, y-up, right-handed. Plan x = world x × 1000, plan y = world z × 1000 (looking down −y, +z maps to the bottom of the plan, so no mirroring), translated so the wall bounding box starts at (0, 0).
-- **Walls:** centre = transform column 3; direction = transform column 0 projected on xz; endpoints = centre ± direction × width/2. Thickness: RoomPlan walls are surfaces (depth ≈ 0) → default 120 mm interior / 200 mm when the wall is on the outer boundary, recorded as assumed.
-- **Openings:** host = `parentIdentifier` if present, else nearest parallel wall (same rules as §3.2). Offset = projection of centre − width/2 along the host's a→b; `sill` = centre y − height/2 − floor y; `height`/`width` from dimensions. These are **measured**, so `assumed` is empty (except swing, which RoomPlan does not report).
-- Then the existing rectify → split → bounded faces → rooms pipeline runs. Rooms are named 「房間 1」… (RoomPlan has no labels; iOS 17 `sections` labels map to zh-TW names when present).
-- `source` is absent (no image) and `extraction.provider = 'scan'` (schema enum extension, additive). `needsCalibration = false`.
+- The endpoints are the fourth transform column (centre) plus or minus half the surface width along the first column projected onto XZ. Use the measured thickness when it falls within 50–600 mm. Otherwise use 120 mm and warn. The median wall bottom supplies the floor datum.
+- Rectify and split walls, then project both jambs onto the closest compatible finite wall (§3.2). Use measured height and sill relative to the floor. Leave door swing unknown. Retain unhosted jambs in mm for repair.
+- Derive clear rooms and wall sides through the same bounded-face traversal as image imports. Prompt the user to name rooms. The MVP ignores object, section and floor annotations.
+- Scan imports store format, approximation status, warnings and orphan openings in `plan.scan`. They omit the image-only `source` and `extraction` fields. Review the geometry and address output issues before drawing sheets or walking.
 
 ### 12.3 Later: native capture app (S3, not in pilot)
 A small SwiftUI app using `RoomCaptureView` that exports `CapturedRoom` JSON + USDZ and uploads it to a project via the edit token (QR code from the web app carries the project id; the token is entered once). Multi-room merge via `StructureBuilder` (iOS 17). Out of scope until the web importer has real users.
 
 ### 12.4 Privacy
-Scans can contain identifying content (USDZ textures in some apps). Only the derived geometry is stored by default; the uploaded file is discarded after import unless the user opts in.
+Scans can contain identifying content (USDZ textures in some apps). Only the derived geometry is stored by default; the uploaded file is discarded after import.
 
 ---
 
@@ -558,33 +558,42 @@ Scans can contain identifying content (USDZ textures in some apps). Only the der
 ### 13.1 Catalog item model (backend table + JSON/CSV import)
 ```ts
 interface CatalogItem {
-  id: string                 // stable, e.g. "ikea-kallax-2x4-white"
-  name: { zhTW: string; original: string }       // 「KALLAX 層架組」 / "KALLAX"
-  brand: string; retailer: string                // "IKEA" / "IKEA Taiwan"
-  category: 'sofa'|'armchair'|'bed'|'wardrobe'|'shelf'|'dresser'|'table'|'desk'|'chair'|'tv_bench'|'storage'|'other'
-  styleTags: string[]        // 北歐, 日式無印, 侘寂, 奶油風, 工業風, 現代簡約, 韓系 …
-  dims: { w: number; d: number; h: number }      // mm, real product dimensions
-  price?: { amount: number; currency: 'TWD' }
-  url?: string               // outbound product page (ikea.com.tw); opened with rel="noopener noreferrer"
-  model: { kind: 'parametric'; shape: 'box'|'sofa'|'bed'|'shelf'|'table'|'chair'|'wardrobe'|'desk'; params?: Record<string, number> }
-       | { kind: 'asset'; ref: string; license: 'CC0'|'CC-BY-4.0'; attribution: string }
-  verify: ('price'|'dims')[] // values entered from memory / not yet checked against the retailer
-  source: string; sourceId?: string; updatedAt: string            // for future upsert jobs
+  id: string
+  slug: string
+  nameZh: string
+  nameOriginal: string
+  brand: string
+  retailer: string
+  category: string
+  styleTags: string[]
+  widthMm: number
+  depthMm: number
+  heightMm: number
+  price: number
+  currency: 'TWD'
+  productUrl: string
+  model: ParametricModel | AssetModel
+  dimsVerified?: boolean
+  priceVerified?: boolean
+  source: string
+  externalId: string
+  updatedAt: string
 }
 ```
-- **Import script** (`backend/scripts/import_catalog.py`, BE/F1): JSON or CSV in, row-level validation (positive dims ≤ 5 m, known category, URL scheme https, currency TWD), upsert keyed by `(source, sourceId or id)`, dry-run mode, report of rejected rows. **No scraping** is built; a future job would produce the same JSON.
-- **Seed:** ~25 IKEA items entered by dimensions (KALLAX, BILLY, MALM bed/dresser/desk, PAX, EKTORP, POÄNG, LACK, HEMNES, BRIMNES, KIVIK, FRIHETEN, LISABO, INGATORP, MICKE, ALEX, BESTÅ, NORDLI, IVAR, STRANDMON, SÖDERHAMN, …) with ikea.com.tw search links; anything unsure is marked in `verify` and shown as 「尺寸/價格待確認」 in the UI.
+- The SQLite catalog starts with 24 manually entered items, including KALLAX, BILLY, PAX, POÄNG and KIVIK. Each has a direct IKEA Taiwan product link. Show 「尺寸待確認」 and 「價格待確認」 until the respective flags are true. Style tags include 北歐, 日式無印, 侘寂, 奶油風 and 工業風.
+- The offline [JSON/CSV importer](BACKEND_SCAN_CATALOG.md#catalog-import) checks schema constraints and reports row errors before committing a batch. It preserves the local ID for a given source and external ID. A future authorized feed can use the same format. The MVP has no scraper.
+- Parametric records specify a primitive and parameters. Asset records require a URL, license and attribution.
 - **Copyright:** no IKEA photos or 3D models are bundled or hot-linked. The 3D/2D representation is our own parametric low-poly geometry sized to W/D/H. Third-party models only if CC0/CC-BY with attribution stored on the item and shown in the UI.
 
 ### 13.2 Plan storage
 `homebody.plan/1` gains an optional `furniture[]` (additive, no version bump): `{id, catalogId, at, rotation, size{w,d,h}, elevation, label?}` as in §2.2. The size is copied from the catalog at placement so later catalog edits don't move a user's design.
 
 ### 13.3 Placement UX (FE/F2)
-- Catalog drawer: search, style chips, category, price (NT$) and 「前往商品頁」 link, `verify` badge.
+- Catalog drawer: search, style chips, category, price (NT$) and 「前往商品頁」 link, verification badges.
 - 2D: drag from the catalog onto the plan; drag to move; rotate handle with **15° snap** (Shift = free); **snap back-to-wall** when the back edge is within 150 mm of a wall face and roughly parallel (≤ 15°), offset by half the wall thickness; collision with walls shown as a red outline (not blocked).
 - 3D: same item meshes; click-select and drag on the floor plane with the same snapping rules (shared pure functions in `lib/furniture/snap.ts`).
 - Elevations: furniture whose back is within 300 mm of a face and faces into the room is drawn as a dimensioned outline (width + height) on that face; items further out are drawn dashed (「投影」) when they overlap the face's projection.
 - Walk mode: furniture is visible but not collidable in the pilot.
 
 ### 13.4 Frontend phasing
-The I2 frontend already reserves `lib/elevation` inputs for furniture outlines and keeps the 2D editor tool model extensible; F2 adds the catalog drawer and placement once BE/F1 lands the schema change.
+F2 uses the generated API types from F1. Verify that moving and rotating one instance updates the footprint, 3D model and dimensioned elevation together, including after a save and reload.

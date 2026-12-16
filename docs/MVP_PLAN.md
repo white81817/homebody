@@ -1,21 +1,23 @@
 # homebody MVP Plan — 建商平面圖 → 立面圖 + 3D walkthrough
 
-*Companion to [AUDIT.md](./AUDIT.md). Date: 2026-12-17. Status: proposal.*
+*Companion to [AUDIT.md](./AUDIT.md). Date: 2026-12-17. Status: **revised after review** ([MVP_PLAN_REVIEW.md](./MVP_PLAN_REVIEW.md); see §11 for item-by-item reconciliation). Where §§1–10 below conflict with §0/§8/§11, §0/§8/§11 win.*
 
 ## 0. Goal and definition of done
 
-A homeowner in Taiwan uploads the developer's floor plan (建商平面配置圖: JPG/PNG/PDF screenshot, Chinese room labels, dimension strings in mm or cm). Within about 2 minutes they have:
+**Launch promise (narrowed, guided desktop pilot).** A homeowner in Taiwan uploads **one cropped, upright, single-level, orthogonal apartment** as a JPG/PNG (a screenshot of a PDF is fine) of the developer's floor plan (建商平面配置圖: Chinese room labels, dimension chains in mm or cm). They get:
 
-1. A **corrected, to-scale plan** (walls, doors, windows, rooms with 中文 names) that they reviewed in a 2D editor.
-2. A **3D model** they can orbit ("dollhouse") and **walk through** in first person.
-3. **Per-wall interior elevations (立面圖)** for every room, with dimensions, exportable as **SVG and PDF** (DXF as a stretch goal).
-4. Furniture placed from a catalog, showing up in 2D, 3D, and elevations.
-5. *(Optional)* An AI-styled render of a 3D viewpoint.
+1. A **corrected, to-scale plan** (walls, doors, windows, rooms with 中文 names) that they reviewed in a 2D editor over the source image. When scale evidence is missing, ambiguous or inconsistent, they **must** enter one known length (two-point calibration) before any metric output.
+2. **One dimensioned SVG per interior wall face (立面圖)** with a key-plan viewing arrow, printable from Chrome.
+3. A **first-person walk** through the connected rooms (doors passable, windows and walls not).
 
-**MVP is "done" when** these hold, all on a single deployed instance:
-- The Playwright e2e suite passes against the mock provider.
-- On our real-plan eval set, the median scale error is ≤ 2% and a user can fix the remaining issues in under 5 minutes.
-- A stranger can complete the full flow on desktop Chrome or Safari without help.
+Every output is stamped **示意圖，尺寸及高度須現場確認**, and every assumed value (heights, sills, swings, wall thickness) is listed as an assumption on the sheet. Input limits are stated before upload. Unsupported geometry (isolated columns, angled walls, voids, bay recesses, multiple units) is flagged for re-cropping or explicit exclusion — never silently flattened. A clear refusal on an unsupported plan is acceptable for the pilot.
+
+**Deferred out of the launch path:** furniture (old M6), AI styled render (M8), DXF (M5b), ZIP export, orbit cutaways, mobile controls, public sharing links, PDF upload/conversion, Safari and scale-accurate-PDF promises, general legacy-plan migration. Real-provider adapters exist behind env vars, but only one is evaluated and enabled for the pilot.
+
+**Pilot is "done" when** these hold on a single deployed instance:
+- Backend pytest + frontend vitest + Playwright (mock provider, Chrome) pass in CI.
+- The gates of review #14 (trust scale / outputs / usability / operations) pass on a held-out set of permissioned real plans. The "2 minutes" claim is removed until observed.
+- Access, budget, deletion and concurrent-save drills pass on the deployment.
 
 ---
 
@@ -29,10 +31,12 @@ A homeowner in Taiwan uploads the developer's floor plan (建商平面配置圖:
 | DB | **SQLite** (one file, SQLAlchemy sync, WAL mode) | Postgres, asyncpg, Alembic |
 | Files | **Local disk** under `DATA_DIR`, behind a 3-method `Storage` interface (S3 later) | MinIO, boto3, presigned uploads |
 | Jobs | **None.** Vision extraction is a synchronous request (≤ 120s) with a progress UI. Results are cached by image SHA-256. | Celery, Redis, render workers |
-| Auth | **Anonymous projects with capability links**: unguessable `project_id` gives the read-only view; an `edit_token` (stored in localStorage, sent as a header) grants writes | JWT, refresh tokens, passlib, users table |
+| Auth | **Private projects with an edit token**: every project route — reads and the image included — requires `X-Edit-Token` (stored hashed; sent as a header, never in a URL). No public read links in the pilot. Optional `ACCESS_CODE` gates project creation (invite-only pilot). Invite → HttpOnly session is the M7 upgrade (§11, #9). | JWT, refresh tokens, passlib, users table |
 | Geometry, 3D, elevations, exports | **All client-side, in TypeScript**, as pure functions with unit tests | Puppeteer/Blender render workers |
 | Serving | FastAPI serves the built SPA (`frontend/dist`) at `/`, with the API at `/api`, so there's **one process** | nginx, 3 compose files |
 | Deploy | One small Dockerfile → Fly.io / Render / Railway with a persistent volume (SQLite + uploads). Docker is **not** needed for local dev. | — |
+
+**Geometry ownership (review #3).** Python owns observations (pixel-space extraction), persistence, request validation and the *first* deterministic derivation at import time (scale, rectify, bounded-face rooms, opening hosting) so imports can be golden-tested offline. The derived geometry is persisted as stable walls (split at junctions), hosted openings and rooms whose polygon edges carry `{wallId, side}`. After import, the TS module `lib/plan/derive.ts` is the single engine used by the editor, sheets and walk; it must pass the **same golden vectors** (`backend/fixtures/*.expected.json` plus the shuffled/jittered cases from the pytest suite, exported as JSON) as the Python implementation. Rooms are re-derived on every committed edit, undo and load; names/heights carry over via label anchors.
 
 **Why not "frontend only"?** Vision API keys can't live in the browser, and share links need persistence. The backend is still small: about 6 endpoints plus the vision module.
 
@@ -177,11 +181,22 @@ interface Warning {
 }
 ```
 
-### 2.3 Validation rules (Pydantic validators, mirrored by tests)
-- Wall length ≥ 100 mm. `thickness` is between 50 and 600.
-- `0 ≤ offset` and `offset + width ≤ wallLength`. `sill + height ≤ wall height`.
+**Revisions adopted from review (#3, #6, #7) — implemented in iteration 1:**
+- `furniture` is removed from v1 (deferred; adding an optional field later is non-breaking).
+- `Room.edges[i] = {wallId, side} | null` describes polygon edge `polygon[i] → polygon[i+1]`; `side` is the wall side the room sees. Polygons are **clear (inside-face) polygons**, clockwise in y-down coordinates (positive shoelace area), and may contain collinear vertices where a wall run is split by a junction on the other side.
+- `Opening.assumed: ('height'|'sill'|'swing'|'width')[]` records which values were defaulted rather than observed/confirmed. `swing` is omitted when unknown (never guessed).
+- `extraction.unplacedOpenings[]` keeps openings that could not be hosted, with their pixel jambs, so the user can attach them manually. `extraction.needsCalibration` blocks metric output.
+- `source.transform.originPx` is fixed at first import (wall bounding-box corner in the normalised image) and never changes on recalibration, so pixel observations can always be replayed.
+
+### 2.3 Validation rules — two levels (review #3)
+**Structural (enforced on every save; Pydantic):** finite, bounded numbers; positive lengths/heights/scale; unique ids; all `wallId`/edge references resolve; count limits (≤ 2000 walls, ≤ 1000 openings, ≤ 300 rooms); wall length ≥ 100 mm; thickness 50–600; width/height > 0; sill ≥ 0. A **draft** that passes these is saveable.
+
+**Output-eligibility (`plan/validate.py` → `issues[]`, blocks sheets/walk in the UI):**
+- `0 ≤ offset` and `offset + width ≤ wallLength`; openings on one wall don't overlap; `sill + height ≤ wall height`.
 - Room polygon is simple (non-self-intersecting), has ≥ 3 vertices, and has area ≥ 0.5 m².
-- All `wallId` references resolve, and ids are unique.
+- `extraction.needsCalibration` is false.
+
+Persistence is 1 mm; import rounds wall nodes and opening intervals to 10 mm once, then derived polygons are computed from the rounded nodes and rounded to 1 mm, then revalidated.
 
 ### 2.4 Example (excerpt of the sample fixture's expected output)
 ```json
@@ -229,7 +244,19 @@ interface RawExtraction {
 }
 ```
 
-### 3.2 Post-processing (pure Python, ~400 lines, heavily unit-tested)
+### 3.1b Image normalisation and coordinate frame (review #4, #11)
+One normalised raster is used for display, inference and calibration: stream the upload with a byte cap, sniff magic bytes (PNG/JPEG/WebP only), decode with a decoded-pixel cap, reject multi-frame, apply EXIF orientation, flatten alpha onto white, downscale to ≤ 2048 px longest edge, strip metadata, re-encode PNG under a generated name outside any static root. The provider is told the exact `width×height` of that raster and its responses are rejected if coordinates fall outside it. The cache/cassette key is the SHA-256 of the **decoded pixels** (not file bytes), so it is stable across re-encodes.
+
+### 3.2 Post-processing — revised (pure Python, unit-tested)
+Changes vs. the original list below, from review #4–#6:
+- **Number parsing** keeps decimals and suffixes after NFKC normalisation: `３，６００`, `3,600`, `360 cm`, `360公分`, `3.6M`, `3.6m` → 3600 mm. Unsuffixed values are *ambiguous* (mm vs cm) and resolved by `units_hint` or by plausibility of the implied overall plan size; if both readings remain plausible → `UNITS_AMBIGUOUS` + calibration required.
+- **Scale**: per-dimension mm/px, median, inliers within 3 %, ≥ 2 inliers. Horizontal and vertical spans are compared independently; disagreement > 3 % → `SCALE_INCONSISTENT` and calibration required (one scalar cannot fix stretch). Only one axis → lower confidence + `SCALE_SINGLE_AXIS`. No usable evidence → `SCALE_ASSUMED` (200 mm exterior wall) and calibration required. 坪 is a warning-only cross-check (`AREA_MISMATCH`), never a scale source.
+- **Calibration is replayable**: the raw pixel extraction is stored per project; `POST /extract` with `{calibration: {a, b, lengthMm}}` re-runs post-processing on the stored observations without a paid call. Calibration happens before metric snapping.
+- **Rectify** uses direction-aware snapping: an endpoint is moved only along its own wall direction to meet another wall's line, within `clamp(0.75·max(thickness), 50, 200) mm`, so short returns are not erased. Collinear overlaps merge; walls split at T/X intersections; wall gaps that exactly host a door/window observation are bridged (continuous host through doors). Dangling walls are pruned for room finding and flagged (`DANGLING_WALL`).
+- **Rooms** use **bounded-face traversal** (half-edges sorted by angle, each directed side walked once, exterior faces discarded) — not the DFS cycle finder. Each face edge is offset inward by its own wall's half-thickness and adjacent offset lines are intersected; collapsed/self-intersecting results are flagged. Two labels in one face (客廳 + 餐廳 open plan) stay one room named `客廳/餐廳`. Unlabelled faces → `UNLABELED_ROOM`; labels outside every face → `ORPHAN_LABEL`. Result is invariant to wall order (tested by shuffling).
+- **Openings**: both jambs are projected onto the same finite wall; the candidate must be parallel (≤ 10°), within `thickness/2 + 100 mm` perpendicular, and contain both projections. Unhostable → kept in `extraction.unplacedOpenings` + `OPENING_UNATTACHED`. Overlaps → `OPENING_OVERLAP`. Defaults for height/sill are recorded in `assumed`.
+
+Original list (superseded where it conflicts with the above):
 1. **Unit inference.** For each dimension text, parse the number (strip `,`, `.`, full-width digits; handle `3.6M`). If `units_hint` is `unknown`, pick mm or cm by plausibility: the median room span should be 2–8 m. Emit `UNITS_AMBIGUOUS` when both are plausible.
 2. **Scale.** For each dimension, `mmPerPx_i = valueMm / |b−a|px`. Take the median and drop outliers more than 5% from it. Require ≥ 2 inliers, otherwise fall back. Cross-check with printed 坪 areas when present (`area_check`). With no usable dimensions, set `scaleMethod: 'assumed'` (exterior wall thickness of 200 mm) and raise `SCALE_ASSUMED`. The UI then **forces calibration** (click two points and type a length).
 3. **Rectify.** Snap wall angles within 3° to 0°/90°. Snap endpoints within `max(thickness, 80 mm)` to shared nodes. Merge collinear overlapping walls, and split walls at T-junctions.
@@ -260,6 +287,8 @@ Add a classical-CV assist: OpenCV morphology to find thick dark wall strokes, th
 ---
 
 ## 4. Sample floor plan generation (tests and dev without a key)
+
+**Iteration-1 reality (review #14):** the generator lives at `backend/scripts/gen_sample_plan.py`, uses a macOS system CJK font (fallbacks listed in the script) and its **outputs are committed** under `backend/fixtures/` (`sample_2r2l.png`, `.raw.json`, `.expected.json`, `mock_index.json`), so tests never depend on fonts. The expected plan is **hand-specified** in `sample_spec.py` (split walls, clear room polygons, opening hosts and offsets computed by hand), not produced by the post-processor, so the golden test is not tautological. The sample is now dimensioned on wall **axes** and chains close (top 3,600 + 1,800 + 4,200 = 9,600; left 3,600 + 3,600 + 1,200 = 8,400), fixing the 8,400 ≠ 9,600 inconsistency. The column was dropped from the sample (isolated columns are out of pilot scope). The mock provider fails explicitly on unknown image hashes (`MOCK_FALLBACK_SAMPLE=1` only for local demos). Noisy/cm/nodims variants are produced in-memory by tests (jitter, shuffled order, cm text, removed dimensions) rather than as separate images; a noisy *image* variant is deferred to the real-plan eval work.
 
 `backend/tests/fixtures/sample_spec.py` is the **single source of truth**: a Python dict describing a 2房2廳1衛 unit in mm (walls, openings, rooms with names and 坪, dimension chains, a column, plus optional "marketing clutter" like furniture icons and hatching).
 
@@ -358,20 +387,24 @@ Sample unit (outer 9600 × 7800 mm, exterior 200, partitions 120):
 
 ---
 
-## 6. API (all under `/api`)
+## 6. API (all under `/api`) — revised
+
+Every `/projects/{id}…` route requires `X-Edit-Token` (constant-time compare against a stored SHA-256). Header auth is not sent automatically by browsers, so it is CSRF-safe; tokens never appear in URLs or logs.
 
 | Method & path | Purpose |
 |---|---|
-| `GET /health`, `GET /config` | liveness; active provider name, feature flags, limits |
-| `POST /projects` (multipart: `image?`, `name?`) | create → `{id, editToken, version}` |
-| `GET /projects/{id}` | plan + version + image URL (read-only, public by capability) |
-| `PUT /projects/{id}` (header `X-Edit-Token`, body `{plan, version}`) | optimistic-locked save → 409 on mismatch |
-| `POST /projects/{id}/extract` (`X-Edit-Token`) | run provider on the project image → `{plan, warnings}` (doesn't overwrite until the client saves) |
-| `GET /projects/{id}/image` | original upload |
-| `DELETE /projects/{id}` (`X-Edit-Token`) | delete project and files (privacy) |
-| `POST /projects/{id}/styled-render` | M8 |
+| `GET /health`, `GET /config` | liveness + storage/DB readiness; active provider, limits, kill-switch state |
+| `POST /projects` (JSON `{name?}`, header `X-Access-Code` if configured) | create → `{id, editToken, version}`; rate-limited per IP |
+| `GET /projects/{id}` | plan + version + image metadata + output-eligibility `issues` |
+| `PUT /projects/{id}` (body `{plan, version}`) | **atomic** conditional update (`UPDATE … WHERE id=? AND version=?`) → new version, or 409 with the current version |
+| `PUT /projects/{id}/image` (raw body, `Content-Type: image/png|jpeg|webp`) | streamed upload with byte/pixel caps → normalised image metadata |
+| `GET /projects/{id}/image` | the normalised image (`Cache-Control: private, no-store`) |
+| `POST /projects/{id}/extract` (body `{calibration?, units?}`) | run provider (or replay stored observations when only recalibrating) → `{plan, warnings, needsCalibration, issues}`; never overwrites the saved plan |
+| `DELETE /projects/{id}` | delete rows, image files and project-scoped cache entries |
 
-Storage: `edit_token` is stored as SHA-256. Projects untouched for 180 days are purged (stated on the upload page).
+**Spend/concurrency guard (review #10):** kill switch `EXTRACTION_ENABLED`; global semaphore (`MAX_CONCURRENT_EXTRACTIONS`); single-flight per cache key so duplicate clicks cause one provider call; persistent SQLite counters reserved **before** dispatch — per-project (`PROJECT_EXTRACTION_LIMIT`) and global daily (`DAILY_EXTRACTION_LIMIT`); a repair retry reserves another unit; one end-to-end deadline (`EXTRACTION_TIMEOUT_S`, default 90 s, below proxy/client limits) covering preprocessing, provider and repair; no implicit HTTP retries; cache hits are free; errors map to zh-TW messages with a request id and never echo upstream text.
+
+Storage: `edit_token` is stored as SHA-256. Pilot retention is short and disclosed (default 30 days, `RETENTION_DAYS`); purge job lands in M7.
 
 ---
 
@@ -391,7 +424,20 @@ Storage: `edit_token` is stored as SHA-256. Projects untouched for 180 days are 
 
 ---
 
-## 8. Milestones (build order)
+## 8. Milestones (build order) — revised
+
+The original table is kept below for reference; **this table supersedes it** (review #2: prove one complete example end-to-end before widening).
+
+| # | Iteration | Deliverables | Exit test |
+|---|---|---|---|
+| **I1** | **Backend core + import pipeline** (this branch) | Delete dead infra; lean FastAPI + SQLite + local storage; schema `homebody.plan/1` + JSON Schema + TS codegen; edit-token auth; streamed upload; atomic saves; provider abstraction (anthropic/openai/gemini over HTTP + mock); spend guard; post-processing (scale, rectify, bounded faces, openings, calibration replay); committed sample fixture; pytest + ruff green. | Sample PNG → `/extract` (mock) → plan equals the hand-specified expected plan; shuffled/jittered/cm/no-dims cases behave; limit tests pass. |
+| **I2** | **Vertical slice in the browser** | New API client; upload → extract → 2D correction over the image (move/split/join walls, rehost/resize openings, rename rooms, calibrate); TS `derive.ts` passing the shared golden vectors; serialized autosave with 409 handling and local draft; elevation SVG for every face (review #7 acceptance case); first-person walk with collision (review #8 walk test). Retire old routes/login/editor in the same change. | Edit a shared wall with an off-centre door → both sheets, floor, opening and collision change together; undo/reload agree. Playwright on Chrome. |
+| **I3** | **One real provider + eval** | Enable the best single provider; collect permissioned real plans; held-out eval script and report. | Review #14 "trust scale/outputs" gates on held-out plans. |
+| **I4** | **Pilot hardening** | Invite → HttpOnly session; zh-TW disclosure + crop before upload; purge job; readiness/alerts on spend and failures; deploy (Dockerfile + volume); drills. | Review #14 "trust usability/operations" gates. |
+
+Deferred until after the pilot: furniture, DXF, ZIP, styled render, sharing, mobile, Safari, additional production providers.
+
+### Original milestone table (superseded)
 
 Estimates assume one developer working with AI assistance. Each milestone ends green in CI.
 
@@ -439,3 +485,28 @@ Estimates assume one developer working with AI assistance. Each milestone ends g
 - Real-time collaboration.
 - GLB furniture assets.
 - Native mobile apps.
+
+---
+
+## 11. Review reconciliation
+
+Item numbers refer to [MVP_PLAN_REVIEW.md](./MVP_PLAN_REVIEW.md). **Accepted** = adopted as written; **Modified** = adopted with a narrower or different mechanism (reason given); **Deferred** = not in the launch path yet (reason given). "I1…I4" are the iterations in §8.
+
+| # | Review item | Decision | Notes |
+|---|---|---|---|
+| 1 | Narrow the launch promise | **Accepted** | §0 rewritten: one cropped, upright, single-level, orthogonal unit per JPG/PNG; forced calibration when scale is uncertain; 示意圖 stamp; unsupported geometry flagged; furniture/styled render/DXF/ZIP/sharing/mobile/Safari/PDF-upload deferred. |
+| 2 | Prove one complete example first | **Modified** | §8 now builds a vertical slice (I1 backend import pipeline → I2 browser slice) before real providers and hardening. We still do the deletion pass in I1 because the old backend cannot boot without Postgres/Redis/MinIO anyway; the *frontend* deletion (old login/editor routes) happens in I2 together with its replacement, as the review asks. |
+| 3 | One engine owns derived geometry; draft vs validated | **Modified** | Python derives at import (golden-testable offline, no browser); TS `derive.ts` owns derivation after import and must pass the same exported vectors. Rooms persist `edges[{wallId, side}]` (boundary spans). Two-level validation (structural on save, output-eligibility `issues[]`) adopted as written. User-override preservation on split/merge lands in I2 with the editor. |
+| 4 | Recoverable calibration before snapping; number parsing; axis cross-check | **Accepted** | Normalised raster + fixed `originPx`; stored raw observations; replay on recalibration without a paid call; NFKC + suffix/decimal parsing; unsuffixed values ambiguous; horizontal vs vertical check; 坪 is warning-only; assumed scale forces calibration. Interactive conflict preview vs manual edits is I2. |
+| 5 | Bounded-face traversal instead of DFS cycles | **Accepted** | Implemented in Python in I1 with the review's failure cases as tests (unsplit T, rotated edge order, subdivided rectangle) plus shuffled order. |
+| 6 | Opening placement through every edit | **Modified** | Import-time rules accepted (both jambs on one finite wall, orientation, distance, unplaced kept, overlaps flagged, `assumed` provenance). Edit-time remapping (split/reverse/shorten) is part of `derive.ts` in I2. Legacy fraction import deferred with legacy migration (no users have legacy data). |
+| 7 | Dimension the visible room side; acceptance case | **Accepted (I2)** | Data needed is produced in I1 (clear polygons + edge→wall/side + opening intervals); the 1100 + 1800 + 540 acceptance case is exactly the sample's 主臥室 top face and becomes a vitest golden in I2. |
+| 8 | Rendered space and walk constraints agree | **Accepted (I2)** | One mm→m transform; walk test from review adopted as the I2 exit test. Mobile/drag-look fallback limited to desktop drag-look. |
+| 9 | Authorize reads, writes, paid use separately | **Modified** | I1: every project route incl. reads and the image requires the edit token (no public reads, sharing off), token header-only (CSRF-safe), optional `ACCESS_CODE` for invite-only creation, per-project extraction allowance. Invite → HttpOnly session and second-owner tests are I4: they need a user model we don't otherwise have yet. |
+| 10 | Bound spend, concurrency, waiting | **Accepted** | Kill switch, global semaphore, single-flight dedupe, persistent per-project + global daily counters reserved before dispatch, repair charged, single end-to-end deadline, no implicit retries, safe zh-TW errors. Per-user spend and token-cost reconciliation deferred to I3/I4 (needs real usage numbers). |
+| 11 | Lifecycle of stored copies | **Modified** | I1: streamed byte cap, magic sniffing, decoded-pixel cap, metadata strip + re-encode, generated names outside static root, atomic writes, cleanup on delete incl. cache, `.gitignore` for private fixtures. Disclosure copy, crop UI, purge job, backups/restore drills are I4. |
+| 12 | Atomic, recoverable saves | **Accepted** | I1: single conditional UPDATE; concurrency test (two saves from v1 → one 200, one 409). Client autosave serialization/undo semantics in I2. |
+| 13 | Visible failure without collecting plans | **Modified** | I1: request ids on errors, zh-TW messages, no payload/token logging, readiness in `/health`. Funnel metrics, alerts and deployed smoke tests are I4. Mock never substitutes sample geometry unless `MOCK_FALLBACK_SAMPLE=1` (dev only). |
+| 14 | Measured outcomes instead of mock-only gate | **Accepted** | Pilot gates adopted in §0. CI fixed to run real tests. Expected plan is hand-specified (not generated by the code under test); sample chain inconsistency fixed; unknown mock hashes fail; clean assertions exact, jitter assertions toleranced. Real-plan held-out eval is I3. |
+| 15 | Verify physical print output before advertising PDF | **Accepted (I2/I4)** | Sheets are "dimension-led"; no fixed print scale is advertised until an A3 Chrome print is measured. |
+| 16 | Expand only against a measured bottleneck | **Accepted** | Three adapters exist (cheap, env-selected, not called in tests) but only one is enabled/evaluated for the pilot; CV assist (§3.4) only if eval shows wall placement is the bottleneck. |

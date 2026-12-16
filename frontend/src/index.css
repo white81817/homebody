@@ -352,6 +352,8 @@ nav {
   margin-left: 8px;
 }
 .workspace footer {
+  /* Stay at the bottom when the content (e.g. the 請先完成校正 card) is shorter than the viewport. */
+  margin-top: auto;
   display: flex;
   justify-content: space-between;
   font-size: 12px;

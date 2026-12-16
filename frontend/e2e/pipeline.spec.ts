@@ -249,3 +249,18 @@ test('GLB 概略掃描匯入', async ({ page }) => {
   await nav(page, '立面圖')
   await expect(page.locator('.paper img.current')).toBeVisible()
 })
+
+test('footer stays at the bottom when 3D is blocked by plan issues', async ({ page }) => {
+  // A mesh slice of a furnished Blender export (doors open, both wall faces) leaves a sliver
+  // room, so the 3D tab shows the 請先完成校正 card instead of the canvas.
+  await page.goto('/new')
+  await page.getByLabel('專案名稱').fill('Blocked')
+  await page.getByRole('button', { name: '建立專案' }).click()
+  await page.locator('input[type=file]').setInputFiles(path.join(here, '../../docs/astra-test/astra_model.glb'))
+  await page.getByRole('button', { name: '匯入檔案' }).click()
+  await expect(page.locator('footer')).toContainText('概略掃描')
+  await nav(page, '3D 空間')
+  await expect(page.getByRole('heading', { name: '請先完成校正' })).toBeVisible()
+  const box = (await page.locator('footer').boundingBox())!
+  expect(box.y + box.height).toBeCloseTo(page.viewportSize()!.height, 0)
+})

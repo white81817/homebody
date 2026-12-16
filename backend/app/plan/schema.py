@@ -263,7 +263,7 @@ class ScanOpening(Model):
 
 
 class ScanInfo(Model):
-    format: Literal["roomplan", "usdz", "glb"]
+    format: Literal["roomplan", "usdz", "glb", "obj"]
     approximate: bool
     warnings: list[PlanWarning] = Field(default_factory=list, max_length=MAX_WARNINGS)
     unplaced_openings: list[ScanOpening] = Field(default_factory=list, max_length=MAX_OPENINGS)

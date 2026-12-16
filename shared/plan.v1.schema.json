@@ -673,7 +673,8 @@
           "enum": [
             "roomplan",
             "usdz",
-            "glb"
+            "glb",
+            "obj"
           ],
           "title": "Format",
           "type": "string"

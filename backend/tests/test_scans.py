@@ -28,6 +28,7 @@ def test_roomplan_saves_metric_plan(project):
     assert plan["scan"]["format"] == "roomplan" and not plan["scan"]["approximate"]
     assert "source" not in plan and "extraction" not in plan
     assert plan["units"] == "mm" and plan["schema"] == "homebody.plan/1"
+    assert plan["defaults"]["wallHeight"] == 2700
     assert len(plan["walls"]) == 7 and len(plan["rooms"]) == 2
     assert all(w["height"] == 2700 and w["thickness"] == 120 for w in plan["walls"])
     assert sorted(max(p["x"] for p in room["polygon"]) for room in plan["rooms"]) == [3940, 6940]
@@ -105,3 +106,60 @@ def test_auth_and_limits(tmp_path):
         assert c.post(url, headers=h, content=iter([ROOM])).status_code == 413
         assert c.post(url, headers=h, content=b"").status_code == 400
         assert c.post(url, headers={**h, "Content-Type": "image/png"}, content=ROOM).status_code == 415
+
+
+def test_glb_world_space_slice(project):
+    from gen_scan_box import box_glb
+
+    client, path, h = project
+    data = (FIXTURES / "box.glb").read_bytes()
+    assert data == box_glb()
+    r = client.post(path + "/scan", headers={**h, "Content-Type": "model/gltf-binary"}, content=data)
+    assert r.status_code == 200, r.text
+    plan = r.json()["plan"]
+    assert plan["scan"]["format"] == "glb" and plan["scan"]["approximate"]
+    assert r.json()["warnings"][0]["code"] == "SCAN_APPROXIMATE"
+    assert len(plan["rooms"]) == 1 and len(plan["walls"]) == 4
+    assert plan["defaults"]["wallHeight"] == 2700
+    assert {tuple(p.values()) for p in plan["rooms"][0]["polygon"]} == {
+        (60, 60),
+        (3940, 60),
+        (3940, 2940),
+        (60, 2940),
+    }
+    assert client.get(path, headers=h).json()["plan"] == plan
+
+
+def test_invalid_meshes(project):
+    client, path, h = project
+    data = (FIXTURES / "box.glb").read_bytes()
+    for bad in [
+        b"glTF",
+        data[:-1],
+        data.replace(b'"count":36', b'"count":99'),
+        data.replace(b'"children":[1]', b'"children":[0]'),
+        data[:-2] + b"\xff\xff",
+        b"v 1 2 3",
+    ]:
+        assert client.post(path + "/scan", headers=h, content=bad).status_code == 422
+
+
+def test_obj_quads(project):
+    client, path, h = project
+    data = b"""# metre units
+v 0 0 0
+v 4 0 0
+v 4 0 3
+v 0 0 3
+v 0 3 0
+v 4 3 0
+v 4 3 3
+v 0 3 3
+f 1 2 6 5
+f 2 3 7 6
+f 3 4 8 7
+f 4 1 5 8
+"""
+    r = client.post(path + "/scan", headers={**h, "Content-Type": "model/obj"}, content=data)
+    plan = r.json()["plan"]
+    assert plan["scan"]["approximate"] and len(plan["rooms"]) == 1

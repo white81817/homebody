@@ -256,8 +256,10 @@ async def upload_scan(
         "application/zip",
         "model/vnd.usdz+zip",
         "model/gltf-binary",
+        "model/obj",
+        "text/plain",
     }:
-        raise ApiError(415, "UNSUPPORTED_TYPE", "請上傳 RoomPlan JSON、USDZ 或 GLB。")
+        raise ApiError(415, "UNSUPPORTED_TYPE", "請上傳 RoomPlan JSON、USDZ、OBJ 或 GLB。")
     data = await _upload_bytes(request, request.app.state.settings)
 
     def convert_and_save():

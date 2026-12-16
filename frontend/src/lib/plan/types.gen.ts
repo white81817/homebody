@@ -278,7 +278,7 @@ export interface SaveProjectResponse {
 }
 
 export interface ScanInfo {
-  format: "roomplan" | "usdz" | "glb";
+  format: "roomplan" | "usdz" | "glb" | "obj";
   approximate: boolean;
   warnings?: PlanWarning[];
   unplacedOpenings?: ScanOpening[];

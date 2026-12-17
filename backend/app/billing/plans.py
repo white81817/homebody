@@ -16,6 +16,7 @@ from pydantic.alias_generators import to_camel
 
 Feature = Literal[
     "floorplan_extract",
+    "autolayout",
     "photo_to_3d",
     "video_to_3d",
     "astra_model",
@@ -24,6 +25,7 @@ Feature = Literal[
 ]
 FEATURES: tuple[Feature, ...] = (
     "floorplan_extract",
+    "autolayout",
     "photo_to_3d",
     "video_to_3d",
     "astra_model",
@@ -86,6 +88,7 @@ def default_config() -> BillingConfig:
     return BillingConfig(
         feature_costs={
             "floorplan_extract": 20,
+            "autolayout": 15,
             "photo_to_3d": 150,
             "video_to_3d": 180,
             "astra_model": 150,

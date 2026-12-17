@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     min_repair_budget_s: float = 15.0
     project_extraction_limit: int = 5
     daily_extraction_limit: int = 200
+    daily_autolayout_limit: int = 100
 
     # --- uploads / projects ------------------------------------------------
     max_upload_bytes: int = 15 * 1024 * 1024

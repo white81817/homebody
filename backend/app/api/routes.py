@@ -153,6 +153,7 @@ def config(request: Request) -> ConfigResponse:
             max_image_edge=s.max_image_edge,
             project_extraction_limit=s.project_extraction_limit,
             daily_extraction_limit=s.daily_extraction_limit,
+            daily_autolayout_limit=s.daily_autolayout_limit,
             extraction_timeout_s=s.extraction_timeout_s,
         ),
         reconstruction=ReconstructionConfig(

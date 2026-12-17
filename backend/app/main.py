@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import errors
+from .api.autolayout import router as layout_router
 from .api.billing import billing_return
 from .api.billing import router as billing_router
 from .api.catalog import router as catalog_router
@@ -44,6 +45,7 @@ from .security.ratelimit import Limits
 from .security.signing import Keys
 from .storage import LocalStorage
 from .vision.base import VisionProvider
+from .vision.layout import get_layout_provider
 from .vision.registry import get_provider
 
 log = logging.getLogger(__name__)
@@ -90,6 +92,8 @@ def create_app(
         async with httpx.AsyncClient(transport=http_transport) as client:
             p = provider or get_provider(settings, client)
             app.state.provider = p
+            app.state.layout_provider = get_layout_provider(p, settings.astra_model)
+            app.state.layout_slots = asyncio.Semaphore(settings.max_concurrent_extractions)
             app.state.service = ExtractionService(settings, app.state.db, p)
             rp = reconstruction_provider or get_reconstruction_provider(settings, client)
             app.state.reconstruction_provider = rp
@@ -149,6 +153,7 @@ def create_app(
                 "X-Access-Code",
                 "X-Account-Token",
                 "Idempotency-Key",
+                "If-Match",
             ],
             expose_headers=["X-Request-Id", "Retry-After"],
         )
@@ -165,6 +170,7 @@ def create_app(
 
     app.include_router(router)
     app.include_router(catalog_router)
+    app.include_router(layout_router)
     app.include_router(jobs_router)
     app.include_router(billing_router)
     app.get("/billing/return")(billing_return)

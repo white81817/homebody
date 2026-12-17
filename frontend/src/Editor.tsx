@@ -32,6 +32,7 @@ import type { CatalogItem, PlanV1, Issue } from './lib/plan/types.gen'
 import { angle, clashes, instance, replaceItem, snap } from './lib/furniture/snap'
 import type { Tools } from './Workspace'
 import Catalog from './Catalog'
+import AutoLayout from './AutoLayout'
 import Inspector from './Inspector'
 import { AreaCalibration } from './AreaCalibration'
 
@@ -78,7 +79,7 @@ const hints = {
   opening: '選擇種類後點選牆面，放置門窗。',
   scale: '在圖上點選或拖曳已知長度的兩端。',
 }
-export default function Editor(tools: Tools & { issues: Issue[] }) {
+export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: number }) {
   const { plan, commit, selection, select, issues } = tools
   const [image, setImage] = useState('')
   const [residuals, toggleResiduals] = useState(false)
@@ -276,6 +277,15 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
             <Sofa />
             家具
           </button>
+          <AutoLayout
+            plan={plan}
+            version={tools.savedVersion}
+            apply={(next) => {
+              tool('select')
+              select('')
+              commit(next)
+            }}
+          />
         </div>
         <div className="hint">
           {mode === 'opening' && (

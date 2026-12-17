@@ -238,13 +238,16 @@ logged and is never committed; the code reads it as `SecretStr`.
 
 | Name | Default | Purpose |
 | --- | --- | --- |
-| `EXTRACTION_ENABLED` | `true` | Kill switch for `/extract` (manual editing keeps working) |
+| `EXTRACTION_ENABLED` | `true` | Kill switch for `/extract` and `/autolayout` (manual editing keeps working) |
 | `MAX_CONCURRENT_EXTRACTIONS` | `2` | In-process semaphore |
 | `QUEUE_WAIT_S` | `10` | Max wait for a slot |
 | `EXTRACTION_TIMEOUT_S` | `90` | End-to-end deadline; keep `QUEUE_WAIT_S + this` below the proxy timeout |
 | `MIN_REPAIR_BUDGET_S` | `15` | Time that must remain to try the one repair retry |
 | `PROJECT_EXTRACTION_LIMIT` | `5` | Provider calls per project, lifetime (repairs count) |
 | `DAILY_EXTRACTION_LIMIT` | `200` | Provider calls per UTC day, all users |
+| `DAILY_AUTOLAYOUT_LIMIT` | `100` | Layout requests reaching a provider per UTC day, all users |
+
+Layout uses the resolved OpenAI vision provider with `ASTRA_MODEL` (default `gpt-6.3-astra`). Mock, other vision providers and unavailable configurations use local rules. Set `VISION_PROVIDER=mock` for offline runs. Layout uses the extraction timeout, queue wait, concurrency and lifetime project limit values, with separate layout slots and counters. The hourly AI rate limits are shared. One submission covers up to three variants. The global UTC counter includes failures and mock calls. Set the daily limit to zero to block generation. If you override entitlements, add `autolayout` to feature costs and each eligible plan.
 
 ### Reconstruction, Blender, ffmpeg
 

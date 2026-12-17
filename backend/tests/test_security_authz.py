@@ -43,6 +43,7 @@ PROJECT = {
     ("PUT", "/api/projects/{project_id}/image"),
     ("GET", "/api/projects/{project_id}/image"),
     ("POST", "/api/projects/{project_id}/extract"),
+    ("POST", "/api/projects/{project_id}/autolayout"),
     ("POST", "/api/projects/{project_id}/scan"),
     ("POST", "/api/projects/{project_id}/reconstructions"),
     ("POST", "/api/projects/{project_id}/model3d"),

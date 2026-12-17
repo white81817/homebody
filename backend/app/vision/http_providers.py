@@ -141,8 +141,21 @@ class OpenAIProvider:
         self.client, self.api_key, self.model = client, api_key, model
         self.base_url, self.max_tokens = base_url.rstrip("/"), max_tokens
 
+    def _headers(self) -> dict[str, str]:
+        return {"authorization": f"Bearer {self.api_key}", "content-type": "application/json"}
+
+    async def responses(self, body: dict, timeout_s: float) -> dict:
+        return await _post(
+            self.name,
+            self.client,
+            f"{self.base_url}/v1/responses",
+            headers=self._headers(),
+            body=body,
+            timeout_s=timeout_s,
+        )
+
     def build_request(self, image: PreparedImage, repair_hint: str | None) -> tuple[str, dict, dict]:
-        headers = {"authorization": f"Bearer {self.api_key}", "content-type": "application/json"}
+        headers = self._headers()
         body = {
             "model": self.model,
             "max_completion_tokens": self.max_tokens,

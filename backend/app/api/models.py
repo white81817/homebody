@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from ..billing.plans import PlanEntitlements, Product
 from ..catalog import CatalogItem
-from ..plan.schema import AssetKind, Crop, Model, PlanV1, PlanWarning, PxPoint
+from ..plan.schema import AssetKind, Crop, FurnitureInstance, Id, Model, PlanV1, PlanWarning, PxPoint
 from ..plan.validate import Issue
 
 
@@ -91,6 +91,7 @@ class LimitsInfo(Model):
     max_image_edge: int
     project_extraction_limit: int
     daily_extraction_limit: int
+    daily_autolayout_limit: int
     extraction_timeout_s: float
 
 
@@ -325,3 +326,59 @@ class PrivacyResponse(Model):
     """Providers that may receive uploads with the current server configuration."""
     markdown: str
     """The full notice (docs/PRIVACY_zh-TW.md)."""
+
+
+class LayoutNeeds(Model):
+    model_config = ConfigDict(strict=True)
+    wfh_desk: bool
+    dining_seats: Annotated[int, Field(ge=0, le=8)]
+    storage: Literal["low", "normal", "high"]
+    guest_bed: bool = False
+    kids_room: bool = False
+
+
+class LayoutRequest(Model):
+    model_config = ConfigDict(strict=True)
+    household: Literal["single", "couple", "family_kids", "elderly"]
+    style: Literal["modern", "nordic", "japanese", "industrial", "minimal"]
+    needs: LayoutNeeds
+    budget_tier: Literal["low", "mid", "high"] = "mid"
+    room_ids: list[Id] | None = Field(default=None, min_length=1, max_length=50)
+    replace_existing: bool = False
+    variants: Annotated[int, Field(ge=1, le=3)] = 3
+
+
+class LayoutWarning(Model):
+    code: Literal["ITEM_DROPPED", "RULE_FALLBACK", "NO_ITEMS"]
+    room_id: Id | None = None
+    message: str
+
+
+class RoomCount(Model):
+    room_id: Id
+    placed: int
+    dropped: int
+
+
+class LayoutVariant(Model):
+    id: Id
+    name: str
+    summary: str
+    furniture: list[FurnitureInstance]
+    replaced_ids: list[Id]
+    per_room: list[RoomCount]
+    warnings: list[LayoutWarning]
+
+
+class LayoutUsage(JobUsage):
+    cached_input_tokens: int
+    estimated_usd: float
+
+
+class LayoutResponse(Model):
+    version: int
+    variants: list[LayoutVariant]
+    skipped_rooms: list[Id]
+    provider: str
+    usage: LayoutUsage | None = None
+    charge: Charge | None = None

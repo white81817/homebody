@@ -918,3 +918,44 @@ aside .room {
 .unit-picker a { margin-left: 16px; }
 .calibration summary { cursor: pointer; color: #2e3a4c; }
 .calibration button { margin-top: 8px; width: 100%; }
+
+/* Furniture drafts */
+.stage .bar { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+.layout-dialog {
+  width: min(940px, 94vw);
+  max-height: 90vh;
+  padding: 24px;
+  border: 0;
+  border-radius: 18px;
+  color: var(--ink);
+  box-shadow: 0 20px 80px #0b312844;
+}
+.layout-dialog::backdrop { background: #102f2966; }
+.layout-heading { justify-content: space-between; }
+.layout-heading h2 { margin: 0; }
+.layout-dialog p { color: var(--muted); margin: 8px 0; line-height: 1.6; }
+.layout-dialog [role='alert'] { color: #a13b1b; }
+.layout-dialog fieldset, .layout-previews article {
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 16px 0;
+}
+.layout-dialog legend { font-weight: 650; padding: 0 6px; }
+.layout-dialog .row { gap: 12px 20px; }
+.layout-dialog .layout-actions { justify-content: flex-end; }
+.layout-fields, .layout-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 14px;
+}
+.layout-fields select { margin-top: 6px; }
+.layout-fields + .row { margin-top: 16px; }
+.layout-rooms { max-height: 160px; overflow: auto; margin-bottom: 16px; }
+.layout-rooms label { overflow-wrap: anywhere; }
+.layout-previews { grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); }
+.layout-previews article { display: flex; flex-direction: column; }
+.layout-previews svg { height: 208px; width: 100%; background: #f3f6f3; border-radius: 8px; }
+.layout-previews ul { margin: 4px 0 16px; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #844315; overflow-wrap: anywhere; }
+.layout-previews button { margin-top: auto; }

@@ -4,6 +4,8 @@ import type {
   CheckoutResponse,
   CrossCheck,
   JobResponse,
+  LayoutRequest,
+  LayoutResponse,
   OrderResponse,
   PricingResponse,
   CatalogFacets,
@@ -102,6 +104,16 @@ export const api = {
     for (const file of files) body.append('files', file)
     if (notes.trim()) body.append('notes', notes.trim())
     return request<JobResponse>('/reconstructions', { method: 'POST', body, headers: wallet(token) }, id)
+  },
+  autolayout(id: string, body: LayoutRequest, version: number, token?: string) {
+    const opts = json(body)
+    const headers = {
+      ...opts.headers,
+      ...wallet(token),
+      'Idempotency-Key': crypto.randomUUID(),
+      'If-Match': '"' + version + '"',
+    }
+    return request<LayoutResponse>('/autolayout', { ...opts, headers }, id)
   },
   model3d(id: string, token?: string) {
     const opts = json({ useImage: true })

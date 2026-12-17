@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Homebody } from './App'
-import { api } from './lib/api'
+import { api, ApiError } from './lib/api'
 import { Blob } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import type { PlanV1 } from './lib/plan/types.gen'
@@ -73,6 +73,33 @@ function connect(base = Number(process.env.HOMEBODY_TEST_PORT)) {
     if (path === '/api/projects') return Response.json({ id: saved.id, editToken: 'demo', version })
     if (path.endsWith('/image')) return opts.method === 'PUT' ? Response.json({}) : new Response('image')
     if (path.endsWith('/extract')) return Response.json({ plan: original, issues: [] })
+    if (path.endsWith('/autolayout')) {
+      const body = JSON.parse(String(opts.body))
+      const item = {
+        id: 'a',
+        catalogId: 'shelf',
+        label: '書櫃',
+        rotation: 0,
+        size: { w: 770, h: 770, d: 390 },
+        at: { x: 1300, y: 1400 },
+      }
+      return Response.json({
+        version,
+        provider: 'mock',
+        skippedRooms: [],
+        variants: ['標準配置', '收納加強'].map((name, i) => ({
+          name,
+          id: String(i),
+          summary: '預覽',
+          warnings: [{ code: 'ITEM_DROPPED' as const, message: '略過一件' }],
+          furniture: body.replaceExisting
+            ? [{ ...item, id: 'c' }]
+            : [item, { ...item, id: 'b', at: { x: 2500, y: 1500 } }],
+          perRoom: [],
+          replacedIds: body.replaceExisting ? ['a', 'b'] : [],
+        })),
+      })
+    }
     if (path.startsWith('/api/catalog'))
       return Response.json({
         items: [
@@ -341,4 +368,57 @@ it('blocks 3D generation until the sample area suggestion is accepted and saved'
   await user.click(screen.getByText('立面圖'))
   await screen.findByText('列印 / PDF')
   await api.remove(id)
+})
+
+it('previews without saving, applies a layout and undoes replacement as one edit', async () => {
+  connect()
+  // jsdom has no modal top layer.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
+  const user = userEvent.setup()
+  const { container } = render(<Homebody />)
+  await user.click(await screen.findByText('體驗範例'))
+  const sample = await screen.findByText('使用範例平面圖 · 0 點')
+  await waitFor(() => expect(sample.hasAttribute('disabled')).toBe(false))
+  await user.click(sample)
+  await screen.findByText('已儲存')
+  const launch = screen.getByRole('button', { name: 'AI 自動配置' })
+  expect(launch.hasAttribute('disabled')).toBe(true)
+  await user.type(screen.getByLabelText('室內坪數'), '20')
+  await user.click(screen.getByText('確認輸入坪數'))
+  await user.click(screen.getByText('立即儲存'))
+  await screen.findByText('已儲存')
+  const layout = vi.spyOn(api, 'autolayout')
+  const furniture = () =>
+    Array.from(container.querySelectorAll('.plan [data-kind=item]'), (node) => node.getAttribute('data-id'))
+  await user.click(launch)
+  await user.selectOptions(screen.getByLabelText('方案數'), '2')
+  await user.click(screen.getByLabelText('在家工作書桌'))
+  layout.mockRejectedValueOnce(new ApiError('x', 402, 'INSUFFICIENT_CREDITS'))
+  await user.click(screen.getByText('產生方案 · 0 點'))
+  expect((await screen.findByRole('alert')).textContent).toContain('點數不足')
+  await user.click(screen.getByText('產生方案 · 0 點'))
+  expect(layout.mock.calls[1][1]).toMatchObject({
+    variants: 2,
+    needs: { wfhDesk: true },
+    replaceExisting: false,
+  })
+  expect(await screen.findAllByRole('img', { name: /平面預覽/ })).toHaveLength(2)
+  expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0)
+  expect(furniture()).toEqual([])
+  await user.click(screen.getByText('套用標準配置'))
+  const original = furniture()
+  expect(original.length).toBeGreaterThan(1)
+  await user.click(screen.getByText('立即儲存'))
+  await screen.findByText('已儲存')
+  await user.click(launch)
+  await user.click(screen.getByLabelText('取代已有家具的房間'))
+  await user.click(screen.getByText('產生方案 · 0 點'))
+  await user.click(await screen.findByText('套用收納加強'))
+  expect(furniture().length).toBeGreaterThan(0)
+  expect(furniture()).not.toEqual(original)
+  await user.click(screen.getByTitle('復原'))
+  expect(furniture()).toEqual(original)
+  await user.click(screen.getByTitle('復原'))
+  expect(furniture()).toEqual([])
 })

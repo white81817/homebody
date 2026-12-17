@@ -314,7 +314,9 @@ class Database:
             cur = c.execute("DELETE FROM projects WHERE id = ?", (pid,))
             c.execute("DELETE FROM extraction_cache WHERE project_id = ?", (pid,))
             c.execute(
-                "DELETE FROM usage_counters WHERE scope IN ('project', 'recon_project') AND key = ?", (pid,)
+                "DELETE FROM usage_counters WHERE scope IN ('project', 'recon_project', 'layout_project')"
+                " AND key = ?",
+                (pid,),
             )
             c.execute("DELETE FROM assets WHERE project_id = ?", (pid,))
             c.execute("DELETE FROM jobs WHERE project_id = ?", (pid,))
@@ -347,7 +349,7 @@ class Database:
             try:
                 for scope, key, limit in limits:
                     if (
-                        scope in ("project", "recon_project")
+                        scope in ("project", "recon_project", "layout_project")
                         and not c.execute("SELECT 1 FROM projects WHERE id=?", (key,)).fetchone()
                     ):
                         c.execute("ROLLBACK")

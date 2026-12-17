@@ -146,7 +146,11 @@ export default function Workspace({
         </div>
       )}
       {view === 'edit' ? (
-        <Editor {...tools} issues={issues} />
+        <Editor
+          {...tools}
+          issues={issues}
+          savedVersion={state.status === 'saved' && !save.dirty ? save.savedVersion : undefined}
+        />
       ) : view === '3d' ? (
         <ModelView
           tools={tools}

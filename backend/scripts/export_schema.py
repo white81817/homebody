@@ -44,6 +44,8 @@ TS_MODELS = [
     api.CalibrationInput,
     api.ExtractRequest,
     api.ExtractResponse,
+    api.LayoutRequest,
+    api.LayoutResponse,
     api.ConfigResponse,
     api.HealthResponse,
     api.ScanResponse,

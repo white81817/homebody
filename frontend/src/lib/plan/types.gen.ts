@@ -298,6 +298,56 @@ export interface JobUsage {
   outputTokens?: number | null;
 }
 
+export interface LayoutNeeds {
+  wfhDesk: boolean;
+  diningSeats: number;
+  storage: "low" | "normal" | "high";
+  guestBed?: boolean;
+  kidsRoom?: boolean;
+}
+
+export interface LayoutRequest {
+  household: "single" | "couple" | "family_kids" | "elderly";
+  style: "modern" | "nordic" | "japanese" | "industrial" | "minimal";
+  needs: LayoutNeeds;
+  budgetTier?: "low" | "mid" | "high";
+  roomIds?: string[] | null;
+  replaceExisting?: boolean;
+  variants?: number;
+}
+
+export interface LayoutResponse {
+  version: number;
+  variants: LayoutVariant[];
+  skippedRooms: string[];
+  provider: string;
+  usage?: LayoutUsage | null;
+  charge?: Charge | null;
+}
+
+export interface LayoutUsage {
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  cachedInputTokens: number;
+  estimatedUsd: number;
+}
+
+export interface LayoutVariant {
+  id: string;
+  name: string;
+  summary: string;
+  furniture: FurnitureInstance[];
+  replacedIds: string[];
+  perRoom: RoomCount[];
+  warnings: LayoutWarning[];
+}
+
+export interface LayoutWarning {
+  code: "ITEM_DROPPED" | "RULE_FALLBACK" | "NO_ITEMS";
+  roomId?: string | null;
+  message: string;
+}
+
 export interface LedgerEntry {
   seq: number;
   delta: number;
@@ -314,6 +364,7 @@ export interface LimitsInfo {
   maxImageEdge: number;
   projectExtractionLimit: number;
   dailyExtractionLimit: number;
+  dailyAutolayoutLimit: number;
   extractionTimeoutS: number;
 }
 
@@ -368,7 +419,7 @@ export interface PlanEntitlements {
   nameZh: string;
   priceTwdMonthly: number;
   monthlyCredits: number;
-  features: ("floorplan_extract" | "photo_to_3d" | "video_to_3d" | "astra_model" | "hq_render" | "export_elevation_dxf")[];
+  features: ("floorplan_extract" | "autolayout" | "photo_to_3d" | "video_to_3d" | "astra_model" | "hq_render" | "export_elevation_dxf")[];
   costOverrides?: Record<string, number>;
   maxConcurrentJobs?: number;
   commercialUse?: boolean;
@@ -501,6 +552,12 @@ export interface Room {
   /** 坪 as printed on the plan (1 坪 = 3.305785 m²). */
   areaPing?: number | null;
   confidence?: number | null;
+}
+
+export interface RoomCount {
+  roomId: string;
+  placed: number;
+  dropped: number;
 }
 
 export interface RoomEdge {

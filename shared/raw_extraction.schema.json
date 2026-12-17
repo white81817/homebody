@@ -1,5 +1,41 @@
 {
   "$defs": {
+    "RawBox": {
+      "properties": {
+        "x": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "Height",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "RawBox",
+      "type": "object"
+    },
     "RawColumn": {
       "properties": {
         "polygon": {
@@ -136,8 +172,36 @@
       "title": "RawRoom",
       "type": "object"
     },
+    "RawUnit": {
+      "properties": {
+        "label": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "bbox": {
+          "$ref": "#/$defs/RawBox"
+        }
+      },
+      "required": [
+        "label",
+        "bbox"
+      ],
+      "title": "RawUnit",
+      "type": "object"
+    },
     "RawWall": {
       "properties": {
+        "style": {
+          "default": "solid",
+          "enum": [
+            "solid",
+            "dashed"
+          ],
+          "title": "Style",
+          "type": "string"
+        },
         "a": {
           "$ref": "#/$defs/XY"
         },
@@ -193,6 +257,24 @@
     }
   },
   "properties": {
+    "area_labels": {
+      "items": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Area Labels",
+      "type": "array"
+    },
+    "unit_candidates": {
+      "items": {
+        "$ref": "#/$defs/RawUnit"
+      },
+      "maxItems": 30,
+      "title": "Unit Candidates",
+      "type": "array"
+    },
     "units_hint": {
       "default": "unknown",
       "enum": [

@@ -12,6 +12,7 @@ from .geometry import is_simple_polygon, signed_area
 from .schema import Id, Model, PlanV1
 
 IssueCode = Literal[
+    "MULTI_UNIT",
     "NEEDS_CALIBRATION",
     "OPENING_OUT_OF_WALL",
     "OPENING_OVERLAP",
@@ -31,10 +32,21 @@ class Issue(Model):
 MIN_ROOM_M2 = 0.5
 
 
+def scale_confirmed(plan: PlanV1) -> bool:
+    method = plan.source.scale_method if plan.source else plan.scale_confirmation
+    return method in ("user_calibration", "user_area") and not (
+        plan.extraction and plan.extraction.needs_calibration
+    )
+
+
 def output_issues(plan: PlanV1) -> list[Issue]:
     issues: list[Issue] = []
-    if plan.extraction is not None and plan.extraction.needs_calibration:
-        issues.append(Issue(code="NEEDS_CALIBRATION", message="比例尺尚未確認，請以已知長度校正後再輸出。"))
+    if plan.extraction and plan.extraction.unit_candidates:
+        issues.append(Issue(code="MULTI_UNIT", message="請先選擇一戶或手動框選後重新辨識。"))
+    if (plan.source or plan.walls or plan.rooms) and not scale_confirmed(plan):
+        issues.append(
+            Issue(code="NEEDS_CALIBRATION", message="比例尺尚未確認，請以已知長度或室內坪數校正後再輸出。")
+        )
     walls = {w.id: w for w in plan.walls}
     by_wall: dict[str, list] = {}
     for o in plan.openings:

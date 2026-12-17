@@ -40,8 +40,8 @@ def test_clean_sample_matches_expected_exactly(sample_raw_dict, sample_expected)
     ]
     assert rooms_by_name(got["rooms"]) == rooms_by_name(sample_expected["rooms"])
     assert plan.extraction.unplaced_openings == []
-    assert not plan.extraction.needs_calibration
-    assert output_issues(plan) == []
+    assert plan.extraction.needs_calibration
+    assert [i.code for i in output_issues(plan)] == ["NEEDS_CALIBRATION"]
 
 
 def test_room_edges_reference_the_right_wall_sides(sample_raw_dict) -> None:
@@ -243,7 +243,7 @@ def test_area_mismatch_is_warning_only(sample_raw_dict) -> None:
     next(r for r in raw["rooms"] if r["name"] == "主臥室")["area_ping"] = 6.0
     plan = run(raw).plan
     assert "AREA_MISMATCH" in codes(plan)
-    assert not plan.extraction.needs_calibration
+    assert plan.extraction.needs_calibration
 
 
 def test_columns_are_flagged_not_silently_modeled(sample_raw_dict) -> None:

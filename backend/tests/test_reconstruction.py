@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from apiutil import client_for, make_settings, new_project, png_bytes, upload
+from apiutil import client_for, make_settings, new_project, png_bytes, save_calibrated_sample, upload
 from conftest import FIXTURES
 from PIL import Image
 
@@ -136,7 +136,7 @@ def test_photos_job_produces_editable_plan_assets_and_confidence(client) -> None
     assert (
         codes[:2] == ["RECONSTRUCTION_APPROXIMATE", "DEMO_RESULT"] and "WALL_THICKNESS_ASSUMED" not in codes
     )
-    assert res["issues"] == [] and res["confidence"] == 0.62
+    assert [i["code"] for i in res["issues"]] == ["NEEDS_CALIBRATION"] and res["confidence"] == 0.62
     kinds = sorted(a["kind"] for a in res["assets"])
     assert kinds == ["blender_script", "geometry_json", "glb"]
     assert {a.id for a in info.assets} == {a["id"] for a in res["assets"]}
@@ -380,9 +380,7 @@ def test_delete_project_removes_jobs_and_assets(client) -> None:
 def saved_sample(client) -> tuple[str, dict, dict]:
     pid, h = new_project(client)
     upload(client, pid, h)
-    plan = client.post(f"/api/projects/{pid}/extract", headers=h).json()["plan"]
-    assert client.put(f"/api/projects/{pid}", headers=h, json={"version": 1, "plan": plan}).status_code == 200
-    return pid, h, plan
+    return pid, h, save_calibrated_sample(client, pid, h)
 
 
 def test_model3d_mock_matches_plan_and_recheck_detects_later_edits(client) -> None:
@@ -452,9 +450,9 @@ def test_model3d_reports_mismatches_beyond_tolerance(tmp_path) -> None:
 def test_model3d_with_unsaved_draft_and_without_image(client) -> None:
     pid, h = new_project(client)
     r = client.post(f"/api/projects/{pid}/model3d", headers=h, json={"useImage": False})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "NOTHING_TO_MODEL"
+    assert r.status_code == 409 and r.json()["error"]["code"] == "PLAN_EMPTY"
     upload(client, pid, h)
-    draft = client.post(f"/api/projects/{pid}/extract", headers=h).json()["plan"]
+    draft = save_calibrated_sample(client, pid, h)
     r = client.post(f"/api/projects/{pid}/model3d", headers=h, json={"plan": draft, "useImage": False})
     assert r.status_code == 202 and "planVersion" not in r.json()
     job = wait_job(client, pid, h, r.json()["id"])
@@ -462,6 +460,10 @@ def test_model3d_with_unsaved_draft_and_without_image(client) -> None:
     wrong = {**draft, "id": "someoneelse"}
     assert client.post(f"/api/projects/{pid}/model3d", headers=h, json={"plan": wrong}).status_code == 422
     # recheck needs a saved plan with walls
+    empty = {k: draft[k] for k in ("id", "name", "meta")}
+    assert (
+        client.put(f"/api/projects/{pid}", headers=h, json={"version": 2, "plan": empty}).status_code == 200
+    )
     r = client.post(f"/api/projects/{pid}/jobs/{job['id']}/crosscheck", headers=h)
     assert r.status_code == 409
 

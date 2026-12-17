@@ -61,6 +61,13 @@ async function waitForCanvas(page: Page) {
   await page.waitForTimeout(1500)
 }
 
+async function enterArea(page: Page, ping: string) {
+  await page.getByLabel('室內坪數').fill(ping)
+  await click(page, '確認輸入坪數')
+  await expect(page.getByText('比例已確認')).toBeVisible()
+  await saved(page)
+}
+
 test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ page }) => {
   const errors = watchErrors(page)
 
@@ -91,6 +98,18 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   const extracted = await serverPlan(page)
   expect(extracted.rooms.length).toBe(await rooms.count())
   await shot(page, 'editor-2d')
+
+  await nav(page, '3D 空間')
+  await expect(page.getByRole('button', { name: /AI 高品質/ })).toBeDisabled()
+  await expect(page.locator('canvas')).toHaveCount(0)
+  await nav(page, '立面圖')
+  await expect(page.getByText(/比例尺尚未確認/)).toBeVisible()
+  await expect(page.locator('.paper')).toHaveCount(0)
+  await click(page, '回到平面校正')
+  await expect(page.getByText(/預估室內/)).toBeVisible()
+  await click(page, '採用建議比例')
+  await saved(page)
+  expect((await serverPlan(page)).source.scaleMethod).toBe('user_area')
 
   // Rename a room; autosave persists it
   await page.locator('aside .room').filter({ hasText: '主臥室' }).click()
@@ -237,6 +256,7 @@ test('RoomPlan JSON 掃描匯入', async ({ page }) => {
   expect(plan.scan).toBeTruthy()
   expect(plan.rooms.length).toBeGreaterThanOrEqual(2)
   await shot(page, 'scan-import')
+  await enterArea(page, '10')
   await nav(page, '立面圖')
   await expect(page.locator('.paper img.current')).toBeVisible()
   await nav(page, '3D 空間')
@@ -251,6 +271,7 @@ test('GLB 概略掃描匯入', async ({ page }) => {
   await page.locator('input[type=file]').setInputFiles(path.join(fixtures, 'box.glb'))
   await page.getByRole('button', { name: '匯入檔案' }).click()
   await expect(page.locator('footer')).toContainText('概略掃描')
+  await enterArea(page, '3.6')
   await nav(page, '立面圖')
   await expect(page.locator('.paper img.current')).toBeVisible()
 })
@@ -296,6 +317,7 @@ test('照片重建 → 草稿儲存、AI 模型、可編輯幾何、立面與刪
     provider: 'mock',
   })
   await expect(page.locator('.plan [data-kind=wall]')).toHaveCount(4)
+  await enterArea(page, '6')
   await nav(page, '3D 空間')
   await expect(page.locator('.asset-viewer canvas')).toBeVisible()
   await expect(page.locator('.model-panel')).toContainText('DEMO_RESULT')
@@ -326,6 +348,8 @@ test('高品質 3D 模型 → 改變牆高後重新比對', async ({ page }) => 
   await page.goto('/')
   await click(page, '體驗範例')
   await click(page, '使用範例平面圖 · 0 點')
+  await saved(page)
+  await click(page, '採用建議比例')
   await saved(page)
   await nav(page, '3D 空間')
   await click(page, 'AI 高品質 3D 模型 · 0 點')

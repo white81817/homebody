@@ -72,3 +72,12 @@ class CountingProvider:
                 raise item
             return item
         return self.sample
+
+
+def save_calibrated_sample(client, pid, h):
+    calibration = {"a": {"x": 150, "y": 150}, "b": {"x": 510, "y": 150}, "lengthMm": 3600}
+    plan = client.post(f"/api/projects/{pid}/extract", headers=h, json={"calibration": calibration}).json()[
+        "plan"
+    ]
+    assert client.put(f"/api/projects/{pid}", headers=h, json={"version": 1, "plan": plan}).status_code == 200
+    return plan

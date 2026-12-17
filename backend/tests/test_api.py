@@ -31,7 +31,7 @@ def test_health_and_config(client) -> None:
     assert r.headers["x-request-id"]
     cfg = client.get("/api/config").json()
     assert cfg["provider"] == "mock"
-    assert cfg["schemaId"] == "homebody.plan/1"
+    assert cfg["schemaId"] == "homebody.plan/1.1"
     assert cfg["limits"]["maxUploadBytes"] == 15 * 1024 * 1024
     assert cfg["accessCodeRequired"] is False
 
@@ -41,7 +41,7 @@ def test_full_flow_sample_upload_extract_save_reload(client, sample_expected) ->
     # new project: empty plan, no image
     p = client.get(f"/api/projects/{pid}", headers=h).json()
     assert p["version"] == 1 and p["plan"]["walls"] == [] and "image" not in p
-    assert p["plan"]["schema"] == "homebody.plan/1"
+    assert p["plan"]["schema"] == "homebody.plan/1.1"
 
     r = upload(client, pid, h)
     assert r.status_code == 200, r.text
@@ -52,7 +52,8 @@ def test_full_flow_sample_upload_extract_save_reload(client, sample_expected) ->
     r = client.post(f"/api/projects/{pid}/extract", headers=h)
     assert r.status_code == 200, r.text
     ex = r.json()
-    assert ex["needsCalibration"] is False and ex["warnings"] == [] and ex["issues"] == []
+    assert ex["needsCalibration"] is True and ex["warnings"] == []
+    assert [i["code"] for i in ex["issues"]] == ["NEEDS_CALIBRATION"]
     assert ex["cached"] is False and ex["replayed"] is False
     plan = ex["plan"]
     assert plan["id"] == pid and plan["name"] == "我的家"
@@ -66,7 +67,7 @@ def test_full_flow_sample_upload_extract_save_reload(client, sample_expected) ->
 
     r = client.put(f"/api/projects/{pid}", headers=h, json={"version": 1, "plan": plan})
     assert r.status_code == 200, r.text
-    assert r.json() == {"version": 2, "issues": []}
+    assert r.json() == {"version": 2, "issues": ex["issues"]}
     got = client.get(f"/api/projects/{pid}", headers=h).json()
     assert got["version"] == 2 and got["hasExtraction"] is True
     assert rooms_by_name(got["plan"]["rooms"]) == rooms_by_name(sample_expected["rooms"])

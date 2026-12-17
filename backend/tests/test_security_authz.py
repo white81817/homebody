@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from apiutil import client_for, make_settings, new_project, upload
+from apiutil import client_for, make_settings, new_project, save_calibrated_sample, upload
 from test_reconstruction import wait_job
 
 PUBLIC = {
@@ -64,6 +64,7 @@ def world(tmp_path_factory):
         for name in ("a", "b"):
             pid, h = new_project(c, name)
             assert upload(c, pid, h).status_code == 200
+            save_calibrated_sample(c, pid, h)
             job = c.post(f"/api/projects/{pid}/model3d", headers=h).json()
             job = wait_job(c, pid, h, job["id"])
             assert job["status"] == "succeeded", job
@@ -129,7 +130,7 @@ def test_idor_matrix(world, method, path):
         r = call(c, method, concrete(path, b, a), b["h"], extra)
         assert r.status_code == 404, (path, r.text)
     # A is untouched by all of the above
-    assert c.get(f"/api/projects/{a['id']}", headers=a["h"]).json()["version"] == 1
+    assert c.get(f"/api/projects/{a['id']}", headers=a["h"]).json()["version"] == 2
     assert c.get(f"/api/projects/{a['id']}/assets/{a['asset']}", headers=a["h"]).status_code == 200
 
 

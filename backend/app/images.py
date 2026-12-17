@@ -20,6 +20,8 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageCms, ImageOps
 
+from .plan.schema import Crop
+
 MAGIC = {
     b"\x89PNG\r\n\x1a\n": "png",
     b"\xff\xd8\xff": "jpeg",
@@ -107,3 +109,17 @@ def normalize_image(data: bytes, *, max_pixels: int, max_edge: int) -> PreparedI
     return PreparedImage(
         png=buf.getvalue(), width=clean.width, height=clean.height, sha256=pixel_sha256(clean)
     )
+
+
+def crop_image(image: PreparedImage, crop: Crop) -> PreparedImage:
+    """Crop only decoded, normalised pixels. Validate before Pillow can allocate padding."""
+    from .errors import ApiError
+
+    right, bottom = crop.x + crop.width, crop.y + crop.height
+    if right > image.width or bottom > image.height:
+        raise ApiError(422, "INVALID_CROP", "裁切範圍超出底圖，請重新框選。")
+    with Image.open(io.BytesIO(image.png), formats=["PNG"]) as original:
+        region = original.crop((crop.x, crop.y, right, bottom))
+        buf = io.BytesIO()
+        region.save(buf, format="PNG")
+        return PreparedImage(buf.getvalue(), region.width, region.height, pixel_sha256(region))

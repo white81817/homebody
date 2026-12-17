@@ -13,11 +13,13 @@ from app.plan.validate import output_issues
 from app.vision.raw import RawExtraction
 
 
-def test_expected_fixture_is_valid_plan_v1(sample_expected) -> None:
+def test_legacy_v1_round_trip_preserves_only_user_confirmed_scale(sample_expected) -> None:
     plan = s.PlanV1.model_validate(sample_expected)
     assert plan.schema_ == "homebody.plan/1"
     assert json.loads(plan.to_json()) == sample_expected  # lossless round trip, camelCase
-    assert output_issues(plan) == []
+    assert [i.code for i in output_issues(plan)] == ["NEEDS_CALIBRATION"]
+    plan.source.scale_method = "user_calibration"
+    assert output_issues(s.PlanV1.model_validate_json(plan.to_json())) == []
 
 
 def test_json_uses_camel_case_and_schema_key(sample_expected) -> None:
@@ -105,7 +107,7 @@ def test_json_schema_export_is_in_sync() -> None:
 
 def test_json_schema_has_plan_definitions() -> None:
     schema = s.PlanV1.model_json_schema(by_alias=True)
-    assert schema["properties"]["schema"]["const"] == "homebody.plan/1"
+    assert schema["properties"]["schema"]["enum"] == ["homebody.plan/1", s.SCHEMA_ID]
     for name in ("Wall", "Opening", "Room", "RoomEdge", "Source", "Extraction"):
         assert name in schema["$defs"]
     assert "wallId" in schema["$defs"]["Opening"]["properties"]

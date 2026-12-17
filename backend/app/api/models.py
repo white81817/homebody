@@ -8,7 +8,7 @@ from pydantic import Field
 
 from ..billing.plans import PlanEntitlements, Product
 from ..catalog import CatalogItem
-from ..plan.schema import AssetKind, Model, PlanV1, PlanWarning, PxPoint
+from ..plan.schema import AssetKind, Crop, Model, PlanV1, PlanWarning, PxPoint
 from ..plan.validate import Issue
 
 
@@ -57,6 +57,7 @@ class CalibrationInput(Model):
 
 
 class ExtractRequest(Model):
+    crop: Crop | None = None
     calibration: CalibrationInput | None = None
     """Two image points and their real distance. Replays stored observations (no paid call)."""
     units: Literal["mm", "cm"] | None = None
@@ -291,7 +292,7 @@ class Model3DRequest(Model):
     use_image: bool = True
     """Send the project's floor plan image along with the plan JSON."""
     plan: PlanV1 | None = None
-    """Optional unsaved draft (e.g. straight from /extract) to model instead of the saved plan."""
+    """Optional draft override. Both saved plan and draft require geometry and a confirmed scale."""
 
 
 # --- security / privacy (docs/SECURITY.md) ---------------------------------------

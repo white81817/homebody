@@ -4,8 +4,17 @@
  * input plan unchanged when the edit would make it structurally invalid (e.g. a wall < 100 mm).
  */
 import type { Opening, PlanV1, Room, Wall } from './types.gen'
-import { type P, add, dist, dot, scale, sub } from './geom'
-import { MIN_WALL_MM, derivePlan, nextId, openingFromAbs, openingToAbs, pt, wallDir, wallLength } from './derive'
+import { type P, add, dist, dot, scale, signedArea, sub } from './geom'
+import {
+  MIN_WALL_MM,
+  derivePlan,
+  nextId,
+  openingFromAbs,
+  openingToAbs,
+  pt,
+  wallDir,
+  wallLength,
+} from './derive'
 import { roomTypeFor } from './roomTypes'
 
 export type OpeningType = Opening['type']
@@ -14,7 +23,16 @@ const toPt = (p: P) => ({ x: Math.round(p[0]), y: Math.round(p[1]) })
 const same = (a: { x: number; y: number }, b: P) => a.x === b[0] && a.y === b[1]
 
 function commit(plan: PlanV1): PlanV1 {
-  return derivePlan(plan).plan
+  const next = derivePlan(plan).plan
+  if (!next.extraction?.warnings?.some((w) => w.code === 'DASHED_PARTITIONS_REVIEW')) return next
+  const refs = (next.walls ?? [])
+    .filter((w) => w.needsReview)
+    .slice(0, 50)
+    .map((w) => w.id)
+  const warnings = next.extraction.warnings.flatMap((w) =>
+    w.code !== 'DASHED_PARTITIONS_REVIEW' ? [w] : refs.length ? [{ ...w, refs }] : [],
+  )
+  return { ...next, extraction: { ...next.extraction, warnings } }
 }
 
 /** Replace walls, keeping each opening at its absolute position on its (possibly moved) wall. */
@@ -92,7 +110,11 @@ export function deleteWall(plan: PlanV1, wallId: string): PlanV1 {
   })
 }
 
-export function updateWall(plan: PlanV1, wallId: string, patch: Partial<Pick<Wall, 'thickness' | 'kind' | 'height'>>): PlanV1 {
+export function updateWall(
+  plan: PlanV1,
+  wallId: string,
+  patch: Partial<Pick<Wall, 'thickness' | 'kind' | 'height' | 'needsReview'>>,
+): PlanV1 {
   const walls = (plan.walls ?? []).map((w) => (w.id === wallId ? { ...w, ...patch } : w))
   return commit({ ...plan, walls })
 }
@@ -181,7 +203,12 @@ export function updateRoom(plan: PlanV1, id: string, patch: Partial<Pick<Room, '
   return { ...plan, rooms }
 }
 
-const SCALE_WARNINGS = new Set(['SCALE_ASSUMED', 'SCALE_INCONSISTENT', 'SCALE_SINGLE_AXIS', 'UNITS_AMBIGUOUS'])
+const SCALE_WARNINGS = new Set([
+  'SCALE_ASSUMED',
+  'SCALE_INCONSISTENT',
+  'SCALE_SINGLE_AXIS',
+  'UNITS_AMBIGUOUS',
+])
 
 /**
  * Two-point calibration in plan coordinates: the distance a→b is really `lengthMm`.
@@ -192,13 +219,36 @@ const SCALE_WARNINGS = new Set(['SCALE_ASSUMED', 'SCALE_INCONSISTENT', 'SCALE_SI
 export function calibrate(plan: PlanV1, a: P, b: P, lengthMm: number): PlanV1 {
   const measured = dist(a, b)
   if (measured < 1 || lengthMm < 100) return plan
-  const k = lengthMm / measured
+  return rescale(plan, lengthMm / measured, 'user_calibration')
+}
+
+export const PING_M2 = 3.305785
+
+export function interiorArea(plan: PlanV1, roomIds?: string[]) {
+  const rooms = (plan.rooms ?? []).filter(
+    (r) =>
+      r.type !== 'balcony' &&
+      !(r.type === 'utility' && /陽[台臺]/.test(r.name)) &&
+      (!roomIds?.length || roomIds.includes(r.id)),
+  )
+  if (roomIds?.length && rooms.length !== roomIds.length) return 0
+  return rooms.reduce((sum, r) => sum + Math.abs(signedArea(r.polygon.map(pt))) / 1e6, 0)
+}
+
+export function calibrateArea(plan: PlanV1, targetM2: number, roomIds?: string[]) {
+  const measured = interiorArea(plan, roomIds)
+  if (!measured) return plan
+  return rescale(plan, Math.sqrt(targetM2 / measured), 'user_area')
+}
+
+function rescale(plan: PlanV1, k: number, method: 'user_calibration' | 'user_area'): PlanV1 {
+  if (!Number.isFinite(k) || k <= 0) return plan
   const sp = (p: { x: number; y: number }) => ({ x: Math.round(p.x * k), y: Math.round(p.y * k) })
   const walls = (plan.walls ?? []).map((w) => ({
     ...w,
     a: sp(w.a),
     b: sp(w.b),
-    thickness: Math.max(50, Math.min(600, Math.round((w.thickness * k) / 10) * 10)),
+    thickness: Math.max(50, Math.min(600, Math.round(w.thickness * k))),
   }))
   const openings = (plan.openings ?? []).map((o) => ({
     ...o,
@@ -223,16 +273,20 @@ export function calibrate(plan: PlanV1, a: P, b: P, lengthMm: number): PlanV1 {
     }
   })
   const next: PlanV1 = { ...plan, walls, openings, rooms, columns, annotations }
-  if (plan.furniture) next.furniture = plan.furniture.map(f => ({ ...f, at: sp(f.at) }))
-  if (plan.scan?.unplacedOpenings) next.scan = { ...plan.scan, unplacedOpenings: plan.scan.unplacedOpenings.map(o => ({ ...o, a: sp(o.a), b: sp(o.b) })) }
+  if (plan.furniture) next.furniture = plan.furniture.map((f) => ({ ...f, at: sp(f.at) }))
+  if (plan.scan?.unplacedOpenings)
+    next.scan = {
+      ...plan.scan,
+      unplacedOpenings: plan.scan.unplacedOpenings.map((o) => ({ ...o, a: sp(o.a), b: sp(o.b) })),
+    }
   if (plan.source) {
     next.source = {
       ...plan.source,
       transform: { ...plan.source.transform, mmPerPx: plan.source.transform.mmPerPx * k },
-      scaleMethod: 'user_calibration',
+      scaleMethod: method,
       scaleConfidence: 1,
     }
-  }
+  } else next.scaleConfirmation = method
   if (plan.extraction) {
     next.extraction = {
       ...plan.extraction,
@@ -240,7 +294,21 @@ export function calibrate(plan: PlanV1, a: P, b: P, lengthMm: number): PlanV1 {
       warnings: (plan.extraction.warnings ?? []).filter((w) => !SCALE_WARNINGS.has(w.code)),
     }
   }
-  return commit(next)
+  if (
+    walls.some((w) => wallLength(w) < MIN_WALL_MM) ||
+    openings.some((o) => o.width > 20000 || o.offset > 1000000) ||
+    (next.source?.transform.mmPerPx ?? 0) > 10000 ||
+    [
+      ...walls.flatMap((w) => [w.a, w.b]),
+      ...columns.flatMap((c) => c.polygon),
+      ...annotations.flatMap((a) => [a.a, a.b]),
+      ...(next.furniture ?? []).map((f) => f.at),
+      ...(next.scan?.unplacedOpenings ?? []).flatMap((o) => [o.a, o.b]),
+    ].some((p) => Math.max(Math.abs(p.x), Math.abs(p.y)) > 1000000)
+  )
+    return plan
+  const derived = commit(next)
+  return derived.walls?.length === plan.walls?.length ? derived : plan
 }
 
 /** Snap helpers for the editor. */

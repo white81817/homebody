@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://homebody.local/schema/homebody.plan.1.json",
+  "$id": "https://homebody.local/schema/homebody.plan.1.1.json",
   "$defs": {
     "AssetRef": {
       "additionalProperties": false,
@@ -71,6 +71,44 @@
         "polygon"
       ],
       "title": "Column",
+      "type": "object"
+    },
+    "Crop": {
+      "additionalProperties": false,
+      "description": "Rectangle on the original normalised PNG, in pixels.",
+      "properties": {
+        "x": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Y",
+          "type": "integer"
+        },
+        "width": {
+          "maximum": 20000,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 20000,
+          "minimum": 1,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "Crop",
       "type": "object"
     },
     "Defaults": {
@@ -196,9 +234,53 @@
           "type": "string"
         },
         "needsCalibration": {
-          "description": "True when scale evidence is missing/ambiguous/inconsistent. Blocks metric output.",
+          "description": "Metric output requires explicit confirmation, even with printed dimensions.",
           "title": "Needscalibration",
           "type": "boolean"
+        },
+        "areaLabels": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 80,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arealabels"
+        },
+        "scaleSuggestion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScaleSuggestion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unitCandidates": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/UnitCandidate"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unitcandidates"
         },
         "warnings": {
           "items": {
@@ -458,6 +540,9 @@
       "properties": {
         "code": {
           "enum": [
+            "MULTI_UNIT",
+            "DASHED_PARTITIONS_REVIEW",
+            "ROOM_NOT_SPLIT",
             "SCAN_APPROXIMATE",
             "WALL_THICKNESS_ASSUMED",
             "SCALE_ASSUMED",
@@ -758,7 +843,7 @@
             }
           ],
           "default": null,
-          "description": "坪 as printed on the plan (1 坪 = 3.3058 m²). Cross-check only.",
+          "description": "坪 as printed on the plan (1 坪 = 3.305785 m²).",
           "title": "Areaping"
         },
         "confidence": {
@@ -808,6 +893,49 @@
         "side"
       ],
       "title": "RoomEdge",
+      "type": "object"
+    },
+    "ScaleSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 100,
+          "title": "Label",
+          "type": "string"
+        },
+        "areaM2": {
+          "exclusiveMinimum": 0,
+          "title": "Aream2",
+          "type": "number"
+        },
+        "roomIds": {
+          "description": "Empty for whole-unit areas. Otherwise use only these labelled rooms.",
+          "items": {
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "type": "string"
+          },
+          "maxItems": 300,
+          "title": "Roomids",
+          "type": "array"
+        },
+        "mmPerPx": {
+          "exclusiveMinimum": 0,
+          "title": "Mmperpx",
+          "type": "number"
+        },
+        "impliedInteriorM2": {
+          "exclusiveMinimum": 0,
+          "title": "Impliedinteriorm2",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "areaM2",
+        "mmPerPx",
+        "impliedInteriorM2"
+      ],
+      "title": "ScaleSuggestion",
       "type": "object"
     },
     "ScanInfo": {
@@ -898,6 +1026,17 @@
     "Source": {
       "additionalProperties": false,
       "properties": {
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Crop"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "imageId": {
           "pattern": "^[A-Za-z0-9_-]{1,40}$",
           "title": "Imageid",
@@ -922,6 +1061,7 @@
           "enum": [
             "dimension_text",
             "user_calibration",
+            "user_area",
             "assumed"
           ],
           "title": "Scalemethod",
@@ -993,6 +1133,26 @@
         "originPx"
       ],
       "title": "Transform",
+      "type": "object"
+    },
+    "UnitCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "bbox": {
+          "$ref": "#/$defs/Crop"
+        }
+      },
+      "required": [
+        "label",
+        "bbox"
+      ],
+      "title": "UnitCandidate",
       "type": "object"
     },
     "UnplacedOpening": {
@@ -1081,6 +1241,34 @@
           "title": "Kind",
           "type": "string"
         },
+        "style": {
+          "anyOf": [
+            {
+              "enum": [
+                "solid",
+                "dashed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Style"
+        },
+        "needsReview": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Needsreview"
+        },
         "confidence": {
           "anyOf": [
             {
@@ -1110,8 +1298,11 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "const": "homebody.plan/1",
-      "default": "homebody.plan/1",
+      "default": "homebody.plan/1.1",
+      "enum": [
+        "homebody.plan/1",
+        "homebody.plan/1.1"
+      ],
       "title": "Schema",
       "type": "string"
     },
@@ -1144,6 +1335,23 @@
         }
       ],
       "default": null
+    },
+    "scaleConfirmation": {
+      "anyOf": [
+        {
+          "enum": [
+            "user_calibration",
+            "user_area"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Confirmation for plans without a source image, such as scans.",
+      "title": "Scaleconfirmation"
     },
     "walls": {
       "items": {

@@ -23,9 +23,9 @@ from ..config import Settings
 from ..db import Database
 from ..errors import ApiError
 from ..extraction import ExtractionService
-from ..images import ALLOWED_CONTENT_TYPES, PreparedImage, normalize_image
+from ..images import ALLOWED_CONTENT_TYPES, PreparedImage, crop_image, normalize_image
 from ..plan.postprocess import Calibration, postprocess
-from ..plan.schema import SCHEMA_ID, PlanV1, empty_plan
+from ..plan.schema import SCHEMA_ID, Crop, PlanV1, empty_plan
 from ..plan.validate import output_issues
 from ..reconstruction.blender import blender_available
 from ..reconstruction.media import ffmpeg_available
@@ -33,7 +33,7 @@ from ..scans import import_scan
 from ..security.ratelimit import client_ip
 from ..storage import LocalStorage
 from ..vision.base import PROMPT_VERSION
-from ..vision.raw import RawExtraction
+from ..vision.raw import RawExtraction, translate
 from .models import (
     Charge,
     ConfigResponse,
@@ -526,7 +526,10 @@ async def extract(
 
     cached = replayed = False
     charge: Charge | None = None
-    if wants_replay and stored:
+    crop = body.crop
+    stored_crop = Crop.model_validate(stored["crop"]) if stored and stored.get("crop") else None
+    if wants_replay and stored and (crop is None or crop == stored_crop):
+        crop = stored_crop
         raw = RawExtraction.model_validate(stored["raw"])
         provider_name, model = stored["provider"], stored["model"]
         origin = tuple(stored["originPx"])
@@ -538,11 +541,15 @@ async def extract(
         image = PreparedImage(
             png=png, width=project["image_width"], height=project["image_height"], sha256=sha
         )
+        if crop:
+            image = await run_in_threadpool(crop_image, image, crop)
         raw, cached, charge = await _metered_raw(
             request, service, project, image, x_account_token, idempotency_key
         )
         provider_name, model = service.provider.name, service.provider.model
-        origin = tuple(stored["originPx"]) if stored else None
+        if crop:
+            raw = translate(raw, crop.x, crop.y)
+        origin = tuple(stored["originPx"]) if stored and crop == stored_crop else None
 
     current = PlanV1.model_validate_json(project["plan_json"])
     calibration = None
@@ -555,6 +562,7 @@ async def extract(
     result = await run_in_threadpool(
         lambda: postprocess(
             raw,
+            crop=crop,
             image_width=project["image_width"],
             image_height=project["image_height"],
             image_id=project["image_id"],
@@ -579,6 +587,7 @@ async def extract(
             "model": model,
             "promptVersion": PROMPT_VERSION,
             "originPx": list(result.origin_px),
+            "crop": crop.model_dump() if crop else None,
             "raw": raw.model_dump(mode="json"),
         }
         await run_in_threadpool(db.set_raw, project["id"], sha, json.dumps(record))

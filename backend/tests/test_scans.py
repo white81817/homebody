@@ -24,10 +24,10 @@ def test_roomplan_saves_metric_plan(project):
     assert r.status_code == 200, r.text
     result = r.json()
     plan = result["plan"]
-    assert result["version"] == 2 and not result["issues"]
+    assert result["version"] == 2 and [i["code"] for i in result["issues"]] == ["NEEDS_CALIBRATION"]
     assert plan["scan"]["format"] == "roomplan" and not plan["scan"]["approximate"]
     assert "source" not in plan and "extraction" not in plan
-    assert plan["units"] == "mm" and plan["schema"] == "homebody.plan/1"
+    assert plan["units"] == "mm" and plan["schema"] == "homebody.plan/1.1"
     assert plan["defaults"]["wallHeight"] == 2700
     assert len(plan["walls"]) == 7 and len(plan["rooms"]) == 2
     assert all(w["height"] == 2700 and w["thickness"] == 120 for w in plan["walls"])

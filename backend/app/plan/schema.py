@@ -1,4 +1,4 @@
-"""`homebody.plan/1` — the persisted geometry document (units: integer millimetres).
+"""`homebody.plan/1.1` — the persisted geometry document (units: integer millimetres).
 
 These Pydantic models are the single source of truth. `scripts/export_schema.py`
 emits JSON Schema (``shared/plan.v1.schema.json``) and TypeScript types
@@ -24,7 +24,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
-SCHEMA_ID = "homebody.plan/1"
+SCHEMA_ID = "homebody.plan/1.1"
 
 MAX_COORD = 1_000_000  # 1 km: generous bound, keeps numbers finite and sane
 MAX_WALLS = 2000
@@ -76,10 +76,34 @@ class Transform(Model):
     origin_px: PxPoint
 
 
-ScaleMethod = Literal["dimension_text", "user_calibration", "assumed"]
+ScaleMethod = Literal["dimension_text", "user_calibration", "user_area", "assumed"]
+
+
+class Crop(Model):
+    """Rectangle on the original normalised PNG, in pixels."""
+
+    x: Annotated[int, Field(ge=0, le=20000)]
+    y: Annotated[int, Field(ge=0, le=20000)]
+    width: Annotated[int, Field(ge=1, le=20000)]
+    height: Annotated[int, Field(ge=1, le=20000)]
+
+
+class UnitCandidate(Model):
+    label: Annotated[str, Field(min_length=1, max_length=40)]
+    bbox: Crop
+
+
+class ScaleSuggestion(Model):
+    label: Annotated[str, Field(max_length=100)]
+    area_m2: Annotated[float, Field(gt=0)]
+    room_ids: list[Id] = Field(default_factory=list, max_length=MAX_ROOMS)
+    """Empty for whole-unit areas. Otherwise use only these labelled rooms."""
+    mm_per_px: Annotated[float, Field(gt=0)]
+    implied_interior_m2: Annotated[float, Field(gt=0)]
 
 
 class Source(Model):
+    crop: Crop | None = None
     image_id: Id
     width_px: Annotated[int, Field(ge=1, le=20_000)]
     height_px: Annotated[int, Field(ge=1, le=20_000)]
@@ -100,6 +124,8 @@ class Wall(Model):
     height: Height | None = None
     """Defaults to ``defaults.wallHeight``."""
     kind: WallKind
+    style: Literal["solid", "dashed"] | None = None
+    needs_review: bool | None = None
     confidence: Confidence | None = None
 
     @model_validator(mode="after")
@@ -176,7 +202,7 @@ class Room(Model):
     ceiling_height: Height | None = None
     label_at: Pt | None = None
     area_ping: Annotated[float, Field(ge=0, le=10_000)] | None = None
-    """坪 as printed on the plan (1 坪 = 3.3058 m²). Cross-check only."""
+    """坪 as printed on the plan (1 坪 = 3.305785 m²)."""
     confidence: Confidence | None = None
 
     @model_validator(mode="after")
@@ -205,6 +231,9 @@ class DimensionAnnotation(Model):
 
 
 WarningCode = Literal[
+    "MULTI_UNIT",
+    "DASHED_PARTITIONS_REVIEW",
+    "ROOM_NOT_SPLIT",
     "SCAN_APPROXIMATE",
     "WALL_THICKNESS_ASSUMED",
     "SCALE_ASSUMED",
@@ -252,7 +281,10 @@ class Extraction(Model):
     image_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     prompt_version: Annotated[str, Field(max_length=40)]
     needs_calibration: bool
-    """True when scale evidence is missing/ambiguous/inconsistent. Blocks metric output."""
+    """Metric output requires explicit confirmation, even with printed dimensions."""
+    area_labels: list[Annotated[str, Field(max_length=80)]] | None = Field(default=None, max_length=20)
+    scale_suggestion: ScaleSuggestion | None = None
+    unit_candidates: list[UnitCandidate] | None = Field(default=None, max_length=30)
     warnings: Annotated[list[PlanWarning], Field(max_length=MAX_WARNINGS)] = Field(default_factory=list)
     unplaced_openings: Annotated[list[UnplacedOpening], Field(max_length=MAX_OPENINGS)] = Field(
         default_factory=list
@@ -331,12 +363,14 @@ class Meta(Model):
 
 
 class PlanV1(Model):
-    schema_: Literal["homebody.plan/1"] = Field(default=SCHEMA_ID, alias="schema")
+    schema_: Literal["homebody.plan/1", "homebody.plan/1.1"] = Field(default=SCHEMA_ID, alias="schema")
     id: Id
     name: Annotated[str, Field(max_length=100)]
     units: Literal["mm"] = "mm"
     defaults: Defaults = Field(default_factory=Defaults)
     source: Source | None = None
+    scale_confirmation: Literal["user_calibration", "user_area"] | None = None
+    """Confirmation for plans without a source image, such as scans."""
     walls: Annotated[list[Wall], Field(max_length=MAX_WALLS)] = Field(default_factory=list)
     openings: Annotated[list[Opening], Field(max_length=MAX_OPENINGS)] = Field(default_factory=list)
     rooms: Annotated[list[Room], Field(max_length=MAX_ROOMS)] = Field(default_factory=list)

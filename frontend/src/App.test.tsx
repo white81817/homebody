@@ -100,7 +100,9 @@ it('creates a mock project, edits a room, places furniture and reads the saved r
   const { container } = render(<Homebody />)
   const button = (name: string) => screen.findByRole('button', { name })
   await user.click(await button('體驗範例'))
-  await user.click(await button('使用範例平面圖 · 0 點'))
+  const sampleButton = await button('使用範例平面圖 · 0 點')
+  await waitFor(() => expect(sampleButton.hasAttribute('disabled')).toBe(false))
+  await user.click(sampleButton)
   await button('已儲存')
   await waitFor(() => expect(container.querySelector('image')?.getAttribute('href')).toBe('blob:test'))
   const id = location.pathname.split('/')[2]
@@ -217,7 +219,126 @@ it('opens a completed photo draft in the editor, persists its provenance and exp
   await screen.findByRole('button', { name: '已儲存' })
   expect((await api.project(id)).plan.reconstruction?.frameCount).toBe(2)
   expect(location.pathname).toMatch(/\/edit$/)
+  await user.type(screen.getByLabelText('室內坪數'), '20')
+  await user.click(screen.getByText('確認輸入坪數'))
   await user.click(screen.getByText('立面圖'))
   await screen.findByRole('img', { name: /立面 A/ })
   await api.remove(id)
 }, 10000)
+
+it('requires explicit unit selection, supports reverse drag, then reviews dashed walls', async () => {
+  const plan = connect(0)
+  const user = userEvent.setup()
+  const bbox = { x: 20, y: 50, width: 350, height: 550 }
+  const units = [
+    { label: 'A1', bbox },
+    { label: 'A2', bbox: { ...bbox, x: 500 } },
+  ]
+  const extraction = plan.extraction!
+  const multi = { ...plan, extraction: { ...extraction, unitCandidates: units } }
+  const wall = plan.walls![0]
+  const result = {
+    warnings: [],
+    needsCalibration: true,
+    cached: false,
+    replayed: false,
+    issues: [],
+    plan: {
+      ...plan,
+      walls: [{ ...wall, style: 'dashed' as const, needsReview: true }, ...plan.walls!.slice(1)],
+      extraction: {
+        ...extraction,
+        scaleSuggestion: { label: '室內坪數 20坪', areaM2: 66.1157, mmPerPx: 10, impliedInteriorM2: 66.1157 },
+        warnings: [
+          { code: 'DASHED_PARTITIONS_REVIEW' as const, message: '虛線隔間待確認', refs: [wall.id] },
+          { code: 'ROOM_NOT_SPLIT' as const, message: '房間未分割', refs: ['r1'] },
+        ],
+      },
+    },
+  }
+  const extract = vi
+    .spyOn(api, 'extract')
+    .mockResolvedValueOnce({ ...result, plan: multi })
+    .mockResolvedValueOnce({ ...result, plan: multi })
+    .mockResolvedValue(result)
+  const save = vi.spyOn(api, 'save')
+  const { container } = render(<Homebody />)
+  await user.click(await screen.findByText('體驗範例'))
+  await user.click(await screen.findByText('使用範例平面圖 · 0 點'))
+  const submit = await screen.findByRole('button', { name: /重新辨識框選/ })
+  expect(submit.hasAttribute('disabled')).toBe(true)
+  expect(save).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'A1' }))
+  await user.click(submit)
+  expect(extract.mock.calls[1][1]).toEqual({ crop: bbox })
+  await screen.findByText(/範圍內仍有多戶/)
+  const svg = screen.getByLabelText('框選單戶') as unknown as SVGSVGElement
+  svg.getScreenCTM = () => ({ inverse: () => ({}) }) as DOMMatrix
+  svg.setPointerCapture = vi.fn()
+  vi.stubGlobal('PointerEvent', MouseEvent)
+  vi.stubGlobal(
+    'DOMPoint',
+    class {
+      constructor(
+        public x: number,
+        public y: number,
+      ) {}
+      matrixTransform() {
+        return this
+      }
+    },
+  )
+  fireEvent.pointerDown(svg, { clientX: 900, clientY: 800 })
+  fireEvent.pointerUp(svg, { clientX: 400, clientY: 30 })
+  await user.click(submit)
+  expect(extract.mock.calls[2][1]).toEqual({ crop: { x: 400, y: 30, width: 500, height: 770 } })
+  await screen.findByText(/房間未分割/)
+  const dashed = () => container.querySelector('.plan [data-kind=wall][stroke-dasharray]')
+  expect(dashed()).toBeTruthy()
+  await user.click(screen.getByText(/虛線隔間待確認/))
+  await user.click(screen.getByText('確認虛線隔間'))
+  expect(dashed()).toBeNull()
+  expect(screen.queryByText(/虛線隔間待確認/)).toBeNull()
+  await user.click(screen.getByTitle('復原'))
+  await user.click(screen.getByText('刪除牆與門窗'))
+  expect(dashed()).toBeNull()
+  await user.click(screen.getByTitle('復原'))
+  await user.click(screen.getByText('立面圖'))
+  await screen.findByText(/比例尺尚未確認/)
+  await user.click(screen.getByText('回到平面校正'))
+  await screen.findByText(/預估室內 66.12/)
+  await user.click(screen.getByText('採用建議比例'))
+  await user.click(screen.getByText('立即儲存'))
+  await screen.findByText('已儲存')
+  expect(save.mock.calls.at(-1)?.[0].source?.scaleMethod).toBe('user_area')
+})
+
+it('blocks 3D generation until the sample area suggestion is accepted and saved', async () => {
+  const p = connect()
+  p.extraction!.scaleSuggestion = {
+    label: '室內坪數 20坪',
+    areaM2: 66.1157,
+    mmPerPx: 10,
+    impliedInteriorM2: 66.1157,
+  }
+  const user = userEvent.setup()
+  render(<Homebody />)
+  await user.click(await screen.findByText('體驗範例'))
+  const sampleButton = await screen.findByText('使用範例平面圖 · 0 點')
+  await waitFor(() => expect(sampleButton.hasAttribute('disabled')).toBe(false))
+  await user.click(sampleButton)
+  await screen.findByText('已儲存')
+  await user.click(screen.getByText('3D 空間'))
+  expect((await screen.findByRole('button', { name: /AI 高品質/ })).hasAttribute('disabled')).toBe(true)
+  await user.click(screen.getByText('回到平面校正'))
+  await user.click(await screen.findByText('採用建議比例'))
+  await user.click(screen.getByText('立即儲存'))
+  await screen.findByText('已儲存')
+  const id = location.pathname.split('/')[2]
+  const saved = await api.project(id)
+  expect(saved.plan.source?.scaleMethod).toBe('user_area')
+  expect(saved.issues).toEqual([])
+  await user.click(screen.getByText('立面圖'))
+  await screen.findByText('列印 / PDF')
+  await api.remove(id)
+})

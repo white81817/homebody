@@ -22,7 +22,7 @@ backend/
     billing/               accounts, append-only credit ledger, metering, entitlements, payment providers
     errors.py              safe zh-TW JSON errors with request ids
     api/                   routes + request/response models
-    plan/                  homebody.plan/1 schema, validation, post-processing pipeline
+    plan/                  homebody.plan/1.1 schema (also reads /1), validation, post-processing pipeline
     vision/                RawExtraction model, prompt, anthropic/openai/gemini (HTTP) + mock
   fixtures/                committed sample: PNG, raw extraction, hand-specified expected plan
   scripts/                 gen_sample_plan.py, sample_spec.py, export_schema.py
@@ -70,12 +70,12 @@ curl -s -X POST localhost:8000/api/projects/$ID/extract -H "X-Edit-Token: $TOKEN
 | `PUT /projects/{id}` `{version, plan}` | atomic optimistic save; returns `409 VERSION_CONFLICT` with `currentVersion` |
 | `PUT /projects/{id}/image` | raw body, `Content-Type: image/png\|jpeg\|webp`, size and pixel limits |
 | `GET /projects/{id}/image` | the normalised PNG (private, no-store) |
-| `POST /projects/{id}/extract` `{calibration?, units?}` | returns a draft plan and warnings, and doesn't save it. Passing calibration or units replays the stored pixel observations without a provider call |
+| `POST /projects/{id}/extract` `{calibration?, units?, crop?}` | returns a draft plan and warnings, and doesn't save it. Passing calibration or units replays the stored pixel observations without a provider call |
 | `POST /projects/{id}/scan?version=1` | import RoomPlan JSON, USDZ with embedded JSON, GLB or OBJ and persist the resulting plan |
 | `GET /catalog`, `GET /catalog/facets`, `GET /catalog/{id}` | browse, filter and look up furniture |
 | `DELETE /projects/{id}` | deletes the rows, files, jobs, assets and cache entries |
 | `POST /projects/{id}/reconstructions` | photos or a short video → async 3D reconstruction job → editable draft plan |
-| `POST /projects/{id}/model3d` | floor plan (+ plan JSON) → async high-quality 3D model job, cross-checked against the plan |
+| `POST /projects/{id}/model3d` | saved, scale-confirmed plan → async 3D model job with a dimension cross-check |
 | `GET /projects/{id}/jobs[/{jobId}]`, `POST …/jobs/{jobId}/crosscheck` | job status/results; re-check a model against the saved plan |
 | `GET /projects/{id}/assets/{assetId}` | stored GLB / .blend / Blender script / geometry JSON (private) |
 | `POST /accounts`, `GET /accounts/me[/ledger]` | wallet account (`X-Account-Token`), balance, ledger |
@@ -83,6 +83,8 @@ curl -s -X POST localhost:8000/api/projects/$ID/extract -H "X-Edit-Token: $TOKEN
 | `POST /payments/webhook/{provider}` | signed payment notifications → idempotent credit |
 
 3D jobs, credits and payments: [docs/BACKEND_3D_BILLING.md](docs/BACKEND_3D_BILLING.md). Pricing and AI cost estimates (zh-TW, TWD): [docs/PRICING.md](docs/PRICING.md). Billing is off by default (`BILLING_ENABLED=false`); without `OPENAI_API_KEY` the reconstruction provider is a mock that returns a fixed demo room flagged `DEMO_RESULT`.
+
+For `/extract`, `crop` is `{x, y, width, height}` in integer pixels of the original normalized image. Candidate boxes in `plan.extraction.unitCandidates` and calibration points use this same coordinate system. A calibration or units replay without a crop uses the last observations, including their crop. New image drafts require confirmation even with printed dimensions. The editor saves `source.scaleMethod` as `user_calibration` or `user_area` and clears `extraction.needsCalibration`. Plans without an image use `scaleConfirmation`. The optional `/model3d` draft override requires both the saved and submitted plans to have geometry and confirmed scale.
 
 Every `/projects/{id}` route requires the edit token. There are no public read links in the pilot.
 
@@ -126,7 +128,9 @@ VISION_PROVIDER=mock .venv/bin/uvicorn app.asgi:app --host 127.0.0.1 --port 8000
 Open http://127.0.0.1:8000. The browser stores each project's edit token in localStorage. Different origins (including port numbers) have separate project lists. Clearing site data loses access. On a version conflict, download the current draft before reloading the server copy.
 
 - Choose **體驗範例** then **使用範例平面圖**. For a scan, choose **新增專案**. Mesh imports are approximate and require manual openings.
-- In **平面校正**, click or drag two points for a wall or scale reference. Enter known lengths in mm. Calibration rescales the edited geometry and preserves furniture sizes. Select a room to rename it. Select furniture to rotate, or hold Shift while dragging to bypass snapping.
+- If the image appears to contain multiple units, choose a proposed 戶別 or drag a rectangle around one unit, then confirm re-extraction. The server crops the stored normalized PNG. The original remains available. Each new crop uses the normal extraction limits and billing rules.
+- Before viewing 3D or exporting elevations, confirm a known length, accept the suggested area-based scale, or enter 室內坪數. This applies to scans and photo drafts too. The estimate uses clear room polygons excluding balconies and 1 坪 = 3.305785 m². Check the implied area before accepting. 權狀坪數 can include common areas.
+- In **平面校正**, click or drag two points for a wall or scale reference. Enter known lengths in mm. Calibration rescales the edited geometry and preserves furniture sizes. Review highlighted dashed partitions by selecting each wall to confirm or delete it. Select a 房間未分割 warning to inspect the room for missing walls. Select a room to rename it. Select furniture to rotate, or hold Shift while dragging to bypass snapping.
 - In **3D 空間**, drag to orbit or move furniture. In **漫遊**, use WASD or arrow keys, drag to look, and press Esc to return. Furniture is visible and can be walked through.
 - In **立面圖**, choose a room and face. Download the current SVG or export one or all sheets as DXF or via the A3 landscape print dialog. Use the written measurements. Check all dimensions on site.
 

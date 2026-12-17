@@ -81,6 +81,7 @@ export default function Workspace({
   const blockedCard = blocked ? (
     <section className="card">
       <h2>請先完成校正</h2>
+      {!plan.walls?.length && !plan.rooms?.length && <p>平面圖為空，請先畫牆並儲存。</p>}
       {issues.map((i, n) => (
         <p key={n}>{i.message}</p>
       ))}

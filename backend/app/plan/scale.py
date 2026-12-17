@@ -9,7 +9,7 @@ Rules (docs/MVP_PLAN.md §3.2, review #4):
 - Median, inliers within ±3 %, ≥ 2 inliers and ≥ half of the readings.
 - Horizontal and vertical inliers are compared independently; > 3 %
   disagreement means the image is stretched → ``SCALE_INCONSISTENT``.
-- Any failure → calibration required. 坪 is never a scale source.
+- Printed dimensions are provisional. Area suggestions are handled separately in review.py.
 """
 
 from __future__ import annotations
@@ -176,7 +176,9 @@ def estimate_scale(
         else:
             mm_per_px = 10.0
         if reason_code != "SCALE_ASSUMED":
-            warnings.append(("SCALE_ASSUMED", "比例尺暫以外牆厚 200 mm 推估，輸出前必須以已知長度校正。"))
+            warnings.append(
+                ("SCALE_ASSUMED", "比例尺暫以外牆厚 200 mm 推估，輸出前請以已知長度或室內坪數校正。")
+            )
         return ScaleResult(
             mm_per_px=mm_per_px,
             method="assumed",
@@ -195,7 +197,7 @@ def estimate_scale(
     if len(readings) < 2:
         return assumed(
             "SCALE_ASSUMED",
-            "圖面上可讀的尺寸標註不足，比例尺暫以外牆厚 200 mm 推估，輸出前必須以已知長度校正。",
+            "圖面上可讀的尺寸標註不足，比例尺暫以外牆厚 200 mm 推估，輸出前請以已知長度或室內坪數校正。",
         )
 
     stretch_msg = "水平與垂直方向的比例不一致（圖片可能被拉伸），請重新擷取原比例圖片或以已知長度校正。"

@@ -123,7 +123,7 @@ describe('derivePlan — golden against backend/fixtures/sample_2r2l.expected.js
     expect(plan.openings).toEqual(expected.openings)
     expect(diagnostics.danglingWallIds).toEqual([])
     expect(diagnostics.lostRooms).toEqual([])
-    expect(outputIssues(plan)).toEqual([])
+    expect(outputIssues(plan).map(i=>i.code)).toEqual(['NEEDS_CALIBRATION'])
   })
 
   it('room edges reference the right wall sides (backend test_room_edges_reference_the_right_wall_sides)', () => {

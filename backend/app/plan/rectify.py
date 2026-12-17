@@ -26,6 +26,7 @@ class WorkWall:
     b: P
     t: float
     kind: str
+    dashed: bool = False
     orient: str = "o"  # "h" | "v" | "o"
 
     @property
@@ -40,6 +41,7 @@ class FinalWall:
     b: tuple[int, int]
     thickness: int
     kind: str
+    dashed: bool = False
 
 
 @dataclass
@@ -126,8 +128,8 @@ def _merge_collinear(walls: list[WorkWall], openings: list[tuple[P, P]]) -> list
             merged: list[WorkWall] = []
             for nxt in ws[1:]:
                 gap = nxt.a[along] - cur.b[along]
-                similar = abs(cur.t - nxt.t) <= 40
-                overlap = gap <= 0
+                similar = abs(cur.t - nxt.t) <= 40 and cur.dashed == nxt.dashed
+                overlap = gap < 0 or (gap == 0 and cur.dashed == nxt.dashed)
                 bridged = gap > 0 and _gap_bridged(
                     orient, line_value, cur.b[along], nxt.a[along], max(cur.t, nxt.t), openings
                 )
@@ -138,6 +140,7 @@ def _merge_collinear(walls: list[WorkWall], openings: list[tuple[P, P]]) -> list
                         b=(end, line_value) if coord == 1 else (line_value, end),
                         t=max(cur.t, nxt.t),
                         kind=max(cur.kind, nxt.kind, key=KIND_RANK.__getitem__),
+                        dashed=cur.dashed or nxt.dashed,
                         orient=orient,
                     )
                 else:
@@ -200,8 +203,8 @@ def _quantize(p: P) -> tuple[int, int]:
 
 
 def _split(
-    walls: list[tuple[tuple[int, int], tuple[int, int], int, str]],
-) -> list[tuple[tuple[int, int], tuple[int, int], int, str]]:
+    walls: list[tuple[tuple[int, int], tuple[int, int], int, str, bool]],
+) -> list[tuple[tuple[int, int], tuple[int, int], int, str, bool]]:
     pts: list[list[tuple[int, int]]] = [[] for _ in walls]
     for i in range(len(walls)):
         a, b = walls[i][0], walls[i][1]
@@ -216,12 +219,12 @@ def _split(
             if q not in (c, d):
                 pts[j].append(q)
     out = []
-    for (a, b, t, kind), extra in zip(walls, pts, strict=True):
+    for (a, b, t, kind, dashed), extra in zip(walls, pts, strict=True):
         d = sub(b, a)
         stations = sorted(set([a, b, *extra]), key=lambda q: dot(sub(q, a), d))
         for p, q in itertools.pairwise(stations):
             if p != q:
-                out.append((p, q, t, kind))
+                out.append((p, q, t, kind, dashed))
     return out
 
 
@@ -232,7 +235,7 @@ def rectify(walls: list[WorkWall], openings: list[tuple[P, P]]) -> RectifyResult
         if w.length < MIN_WALL_MM:
             short_dropped += 1
             continue
-        ws.append(WorkWall(a=w.a, b=w.b, t=w.t, kind=w.kind))
+        ws.append(WorkWall(a=w.a, b=w.b, t=w.t, kind=w.kind, dashed=w.dashed))
     _angle_snap(ws)
     _cluster_lines(ws)
     ws = _merge_collinear(ws, openings)
@@ -246,27 +249,28 @@ def rectify(walls: list[WorkWall], openings: list[tuple[P, P]]) -> RectifyResult
         if dist(a, b) < MIN_WALL_MM:
             short_dropped += 1
             continue
-        quantized.append((a, b, round(w.t / GRID_MM) * GRID_MM, w.kind))
+        quantized.append((a, b, round(w.t / GRID_MM) * GRID_MM, w.kind, w.dashed))
     # exact duplicates (e.g. a wall drawn twice) collapse here
     quantized = sorted(set(quantized))
 
     pieces = _split(quantized)
-    final: dict[tuple[tuple[int, int], tuple[int, int]], tuple[int, str]] = {}
-    for a, b, t, kind in pieces:
+    final: dict[tuple[tuple[int, int], tuple[int, int]], tuple[int, str, bool]] = {}
+    for a, b, t, kind, dashed in pieces:
         if dist(a, b) < MIN_WALL_MM:
             short_dropped += 1
             continue
         key = (a, b) if a <= b else (b, a)
         if key in final:  # overlapping duplicates: keep the thicker / more exterior one
-            t0, k0 = final[key]
+            t0, k0, d0 = final[key]
+            dashed |= d0
             t = max(t, t0)
             kind = max(kind, k0, key=KIND_RANK.__getitem__)
-        final[key] = (max(50, min(600, t)), kind)
+        final[key] = (max(50, min(600, t)), kind, dashed)
 
     ordered = sorted(final.items(), key=lambda kv: (kv[0][0][1], kv[0][0][0], kv[0][1][1], kv[0][1][0]))
     result = [
-        FinalWall(id=f"w{i + 1}", a=a, b=b, thickness=t, kind=kind)
-        for i, ((a, b), (t, kind)) in enumerate(ordered)
+        FinalWall(id=f"w{i + 1}", a=a, b=b, thickness=t, kind=kind, dashed=dashed)
+        for i, ((a, b), (t, kind, dashed)) in enumerate(ordered)
     ]
     angled = [w.id for w in result if w.a[0] != w.b[0] and w.a[1] != w.b[1]]
     return RectifyResult(walls=result, short_dropped=short_dropped, angled=angled)

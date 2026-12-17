@@ -10,7 +10,7 @@ import os
 import sqlite3
 
 import pytest
-from apiutil import client_for, make_settings, new_project, png_bytes, upload
+from apiutil import client_for, make_settings, new_project, png_bytes, save_calibrated_sample, upload
 from test_reconstruction import wait_job
 
 from app import maintenance
@@ -222,6 +222,7 @@ def test_delete_removes_every_trace(tmp_path):
         files = [("files", ("a.jpg", png_bytes(64, 48, fmt="JPEG"), "image/jpeg"))]
         job = c.post(f"/api/projects/{pid}/reconstructions", headers=h, files=files).json()
         assert wait_job(c, pid, h, job["id"])["status"] == "succeeded"
+        save_calibrated_sample(c, pid, h)
         m = c.post(f"/api/projects/{pid}/model3d", headers=h).json()
         wait_job(c, pid, h, m["id"])
         assert any((tmp_path / "data" / "images" / pid).iterdir())

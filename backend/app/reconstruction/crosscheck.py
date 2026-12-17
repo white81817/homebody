@@ -80,8 +80,10 @@ def _match_rooms(plan_rooms: list[s.Room], geo_rooms: list[GRoom]):
             if anchored:
                 pick = min(
                     anchored,
-                    key=lambda i: (plan_rooms[i].label_at.x - gr.label_at.x) ** 2
-                    + (plan_rooms[i].label_at.y - gr.label_at.y) ** 2,
+                    key=lambda i: (
+                        (plan_rooms[i].label_at.x - gr.label_at.x) ** 2
+                        + (plan_rooms[i].label_at.y - gr.label_at.y) ** 2
+                    ),
                 )
         used.add(pick)
         pairs.append((gr, plan_rooms[pick]))

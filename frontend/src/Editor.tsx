@@ -33,12 +33,19 @@ import { angle, clashes, instance, replaceItem, snap } from './lib/furniture/sna
 import type { Tools } from './Workspace'
 import Catalog from './Catalog'
 import Inspector from './Inspector'
+import { AreaCalibration } from './AreaCalibration'
 
 function bounds({ walls = [], source }: PlanV1) {
   const points = walls.flatMap((w) => [pt(w.a), pt(w.b)])
   if (source) {
     const { originPx: o, mmPerPx: k } = source.transform
-    points.push([-o.x * k, -o.y * k], [(source.widthPx - o.x) * k, (source.heightPx - o.y) * k])
+    const { x, y, width, height } = source.crop ?? {
+      x: 0,
+      y: 0,
+      width: source.widthPx,
+      height: source.heightPx,
+    }
+    points.push([(x - o.x) * k, (y - o.y) * k], [(x + width - o.x) * k, (y + height - o.y) * k])
   }
   if (!points.length) points.push([0, 0], [8000, 6000])
   const xs = points.map((p) => p[0]),
@@ -118,6 +125,15 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
       URL.revokeObjectURL(url)
     }
   }, [id, source])
+  function applyScale(next: PlanV1) {
+    if (next === plan) {
+      fail('比例超出可用範圍，請重新選擇尺寸。')
+      return
+    }
+    commit(next)
+    setBox(bounds(next))
+    tool('select')
+  }
   function tool(m: Mode) {
     setMode(m)
     begin(undefined)
@@ -293,14 +309,27 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
           }}
         >
           {tr && source && image && (
-            <image
-              href={image}
-              x={-tr.originPx.x * tr.mmPerPx}
-              y={-tr.originPx.y * tr.mmPerPx}
-              width={source.widthPx * tr.mmPerPx}
-              height={source.heightPx * tr.mmPerPx}
-              opacity={opacity}
-            />
+            <>
+              {source.crop && (
+                <clipPath id="unit-clip">
+                  <rect
+                    x={(source.crop.x - tr.originPx.x) * tr.mmPerPx}
+                    y={(source.crop.y - tr.originPx.y) * tr.mmPerPx}
+                    width={source.crop.width * tr.mmPerPx}
+                    height={source.crop.height * tr.mmPerPx}
+                  />
+                </clipPath>
+              )}
+              <image
+                clipPath={source.crop ? 'url(#unit-clip)' : undefined}
+                href={image}
+                x={-tr.originPx.x * tr.mmPerPx}
+                y={-tr.originPx.y * tr.mmPerPx}
+                width={source.widthPx * tr.mmPerPx}
+                height={source.heightPx * tr.mmPerPx}
+                opacity={opacity}
+              />
+            </>
           )}
           {live.rooms?.map((r) => {
             const [x, y] = roomAnchor(r)
@@ -339,9 +368,10 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
               y1={w.a.y}
               x2={w.b.x}
               y2={w.b.y}
-              stroke={selection === w.id ? '#e0713f' : '#234843'}
+              stroke={selection === w.id ? '#e0713f' : w.needsReview ? '#ae3389' : '#234843'}
+              strokeDasharray={w.needsReview ? `${unit * 10} ${unit * 5}` : undefined}
               strokeWidth={w.thickness}
-              strokeLinecap="square"
+              strokeLinecap={w.needsReview ? 'butt' : 'square'}
             />
           ))}
           {live.openings?.map((o) => {
@@ -518,20 +548,7 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
               e.preventDefault()
               const length = Number(new FormData(e.currentTarget).get('length'))
               const next = calibrate(plan, start, end, length)
-              if (
-                next.walls?.length !== plan.walls?.length ||
-                next.openings?.some((o) => o.width > 20000) ||
-                next.walls?.some((w) =>
-                  [w.a, w.b].some((p) => Math.max(Math.abs(p.x), Math.abs(p.y)) > 1000000),
-                ) ||
-                (next.source?.transform.mmPerPx ?? 0) > 10000
-              ) {
-                fail('比例超出可用範圍，請重新選擇尺寸。')
-                return
-              }
-              commit(next)
-              setBox(bounds(next))
-              tool('select')
+              applyScale(next)
             }}
           >
             <label>
@@ -551,6 +568,7 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
           <Catalog place={place} drag={(c) => (item.current = c)} />
         ) : (
           <>
+            <AreaCalibration plan={plan} apply={applyScale} line={() => tool('scale')} />
             {plan.reconstruction && (
               <section>
                 <h3>{plan.reconstruction.input === 'video' ? '影片' : '照片'}重建草稿</h3>
@@ -572,9 +590,11 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
                 <small>
                   {source.scaleMethod === 'user_calibration'
                     ? '手動校正'
-                    : source.scaleMethod === 'assumed'
-                      ? '比例待確認'
-                      : '依圖面標註'}{' '}
+                    : source.scaleMethod === 'user_area'
+                      ? '面積校正'
+                      : source.scaleMethod === 'assumed'
+                        ? '比例待確認'
+                        : '依圖面標註'}{' '}
                   · {source.transform.mmPerPx.toFixed(2)} mm/px
                 </small>
                 <label>
@@ -601,11 +621,6 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
               </section>
             )}
             <Inspector {...tools} />
-            {plan.extraction?.needsCalibration && (
-              <button className="primary" onClick={() => tool('scale')}>
-                請先校正比例
-              </button>
-            )}
             <section>
               <h3>
                 <TriangleAlert />

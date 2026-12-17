@@ -178,6 +178,7 @@ export function normalizeWalls(plan: PlanV1): NormalizeResult {
     }
     prev.wall = {
       ...prev.wall,
+      ...(p.wall.needsReview ? { style: 'dashed' as const, needsReview: true } : {}),
       thickness: Math.max(prev.wall.thickness, p.wall.thickness),
       kind: rank[p.wall.kind] > rank[prev.wall.kind] ? p.wall.kind : prev.wall.kind,
     }

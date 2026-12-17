@@ -100,6 +100,11 @@ export default function Inspector(tools: Tools) {
     return (
       <section>
         <h3>牆面 {Math.round(wallLength(wall))} mm</h3>
+        {wall.needsReview && (
+          <button className="primary" onClick={() => commit(updateWall(plan, id, { needsReview: false }))}>
+            確認虛線隔間
+          </button>
+        )}
         <Field
           label="牆厚"
           min={50}

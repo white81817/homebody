@@ -127,3 +127,26 @@ it('keeps geometry available without a GLB and updates the mismatch panel from a
   expect(check).toHaveBeenCalledWith(tools.plan.id, job.id, undefined)
   expect(screen.getByText(/找不到同名空間/).textContent).toContain('廚房')
 })
+
+it('blocks the old GLB, viewer and generation when the plan is empty', async () => {
+  vi.spyOn(api, 'jobs').mockResolvedValue([
+    {
+      ...job,
+      status: 'succeeded',
+      result: {
+        assets: [{ kind: 'glb', id: 'old', sizeBytes: 1, contentType: 'model/gltf-binary', url: '' }],
+      },
+    },
+  ])
+  const tools = { plan, commit: vi.fn(), selection: '', select: vi.fn() }
+  render(
+    <MemoryRouter>
+      <ModelView enabled saved version={2} tools={tools} blocked={<p>請先完成校正</p>} />
+    </MemoryRouter>,
+  )
+  await screen.findByText('尺寸比對')
+  expect(screen.getByText(/請先畫出牆面/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: /AI 高品質/ }).hasAttribute('disabled')).toBe(true)
+  expect(screen.queryByText('GLB old')).toBeNull()
+  expect(screen.queryByText('平面幾何')).toBeNull()
+})

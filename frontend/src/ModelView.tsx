@@ -122,7 +122,13 @@ function Comparison({
   )
 }
 
-type Props = { tools: Tools; enabled: boolean; saved: boolean; version: number; blocked?: ReactNode }
+type Props = {
+  tools: Tools
+  enabled: boolean
+  saved: boolean
+  version: number
+  blocked?: ReactNode
+}
 export default function ModelView(props: Props) {
   const info = props.tools.plan.reconstruction
   if (info) return <ModelScene {...props} />
@@ -150,7 +156,8 @@ function ModelScene({
   // Blender's export follows any provider GLB and is the one used by the cross-check.
   const glb = assets.filter((asset) => asset.kind === 'glb').pop()
   const [editing, setEditing] = useState<string>()
-  const showAsset = glb && editing !== glb.id
+  const empty = !plan.walls?.length && !plan.rooms?.length
+  const showAsset = !blocked && glb && editing !== glb.id
   const display = showAsset ? (
     <AssetViewer key={glb.id} id={plan.id} assetId={glb.id} />
   ) : (
@@ -166,7 +173,7 @@ function ModelScene({
               <Box />
               {info ? (info.input === 'video' ? '影片' : '照片') + '重建' : '平面圖建模'}
             </h3>
-            {glb && (
+            {!blocked && glb && (
               <div className="model-toggle">
                 <button aria-pressed={showAsset} onClick={() => setEditing(undefined)}>
                   AI 3D 模型
@@ -188,7 +195,7 @@ function ModelScene({
                 <>
                   <button
                     className="primary"
-                    disabled={!saved || job.busy || cost.blocked}
+                    disabled={!!blocked || empty || !saved || job.busy || cost.blocked}
                     onClick={() => job.start(() => api.model3d(plan.id, token))}
                   >
                     <Sparkles />
@@ -199,7 +206,8 @@ function ModelScene({
                 </>
               )
             )}
-            {!saved && job && <p>請先完成儲存，再建立模型或比對。</p>}
+            {empty && job && <p>請先畫出牆面並儲存平面圖，再建立 3D 模型。</p>}
+            {!empty && !saved && job && <p>請先完成儲存，再建立模型或比對。</p>}
           </section>
           {model && <Comparison key={model.id} model={model} id={plan.id} saved={saved} version={version} />}
           {info ? (

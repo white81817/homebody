@@ -17,11 +17,11 @@ from ..vision.raw import RawExtraction, RawRoom
 from . import schema as s
 from .geometry import P, cross, dot, point_in_polygon, signed_area, sub, unit
 from .rectify import FinalWall, WorkWall, rectify
+from .review import PING_M2, area_m2, is_interior, suggest_scale, unit_candidates
 from .rooms import GraphWall, find_faces
 from .roomtypes import room_type_for
 from .scale import estimate_scale
 
-PING_M2 = 3.3058
 OPENING_MAX_ANGLE_DEG = 10.0
 OPENING_END_TOL_MM = 50.0
 AREA_MISMATCH_TOL = 0.2
@@ -116,6 +116,8 @@ def build_walls(
             a=s.Pt(x=w.a[0], y=w.a[1]),
             b=s.Pt(x=w.b[0], y=w.b[1]),
             thickness=w.thickness,
+            style="dashed" if w.dashed else None,
+            needs_review=True if w.dashed else None,
             kind=w.kind,  # type: ignore[arg-type]
         )
         for w in rect.walls
@@ -242,6 +244,7 @@ def postprocess(
     name: str,
     created_at: str,
     now: str,
+    crop: s.Crop | None = None,
     defaults: s.Defaults | None = None,
     calibration: Calibration | None = None,
     units: str | None = None,
@@ -293,10 +296,19 @@ def postprocess(
             b=mm(w.b.t()),
             t=max(50.0, min(600.0, w.thickness_px * k)),
             kind=w.kind,
+            dashed=w.style == "dashed",
         )
         for w in raw.walls
     ]
     final, walls = build_walls(work, openings_mm, warn)
+    candidates = unit_candidates(
+        raw, final, origin_px, k, crop or s.Crop(x=0, y=0, width=image_width, height=image_height)
+    )
+    if candidates:
+        warn("MULTI_UNIT", "圖面可能包含多戶，請選擇一戶或手動框選後重新辨識。")
+    review = [w.id for w in walls if w.needs_review]
+    if review:
+        warn("DASHED_PARTITIONS_REVIEW", "虛線隔間待確認，請選取標示的牆面確認或刪除。", review[:50])
     wall_index = {w.id: i for i, w in enumerate(final)}
 
     # ---- openings ---------------------------------------------------------
@@ -345,6 +357,16 @@ def postprocess(
     # ---- rooms ------------------------------------------------------------
     labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
     rooms = derive_rooms(final, labels, warn)
+    interior = [r for r in rooms if is_interior(r)]
+    total = sum(map(area_m2, interior))
+    for room in interior:
+        if total > 40 and area_m2(room) > total * 0.6:
+            warn(
+                "ROOM_NOT_SPLIT",
+                f"房間未分割：「{room.name}」超過室內面積六成，請檢查是否漏畫隔間。",
+                [room.id],
+            )
+    suggestion = None if candidates else suggest_scale(raw.area_labels, rooms, k)
 
     # ---- columns & annotations -------------------------------------------
     columns = [
@@ -380,6 +402,7 @@ def postprocess(
         defaults=defaults,
         source=s.Source(
             image_id=image_id,
+            crop=crop,
             width_px=image_width,
             height_px=image_height,
             transform=s.Transform(mm_per_px=k, origin_px=s.PxPoint(x=ox, y=oy)),
@@ -397,7 +420,10 @@ def postprocess(
             at=now,
             image_sha256=image_sha256,
             prompt_version=prompt_version,
-            needs_calibration=sc.needs_calibration,
+            needs_calibration=sc.method != "user_calibration",
+            area_labels=raw.area_labels or None,
+            scale_suggestion=suggestion,
+            unit_candidates=candidates or None,
             warnings=warnings[: s.MAX_WARNINGS],
             unplaced_openings=unplaced,
         ),

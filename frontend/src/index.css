@@ -911,3 +911,10 @@ aside .room {
     flex-wrap: wrap;
   }
 }
+
+.card.unit-picker { width: min(860px, 94vw); }
+.unit-picker svg { width: 100%; height: 48vh; touch-action: none; cursor: crosshair; user-select: none; background: #f6f8f7; }
+.unit-picker .row { flex-wrap: wrap; margin: 12px 0; }
+.unit-picker a { margin-left: 16px; }
+.calibration summary { cursor: pointer; color: #166458; }
+.calibration button { margin-top: 8px; width: 100%; }

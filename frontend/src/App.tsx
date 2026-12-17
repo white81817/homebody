@@ -17,6 +17,7 @@ import Pricing, { Balance, WalletProvider, useCost, useWallet } from './Billing'
 import Capture, { captureLabel } from './Capture'
 import { useJob } from './Jobs'
 import Workspace from './Workspace'
+import UnitPicker from './UnitPicker'
 import Illustration from './Illustration'
 import './index.css'
 
@@ -353,7 +354,10 @@ function Project({ config }: { config: ConfigResponse }) {
 }
 function ProjectSession({ config }: { config: ConfigResponse }) {
   const { id = '', view } = useParams()
-  const [loaded, setLoaded] = useState<{ project: ProjectResponse; dirty: boolean }>()
+  const [loaded, setLoaded] = useState<{
+    project: ProjectResponse
+    dirty: boolean
+  }>()
   const [error, setError] = useState('')
   const navigate = useNavigate()
   useEffect(() => {
@@ -376,6 +380,9 @@ function ProjectSession({ config }: { config: ConfigResponse }) {
       </div>
     )
   const { project, dirty } = loaded
+  if (project.plan.source && project.plan.extraction?.unitCandidates?.length) {
+    return <UnitPicker project={project} done={(project) => setLoaded({ project, dirty: true })} />
+  }
   if (!project.plan.source && !project.plan.scan && !project.plan.walls?.length)
     return (
       <Upload

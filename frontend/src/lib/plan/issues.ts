@@ -5,10 +5,24 @@ import { pt, wallLength } from './derive'
 
 export const MIN_ROOM_M2 = 0.5
 
+export function scaleConfirmed(plan: PlanV1) {
+  const method = plan.source?.scaleMethod ?? plan.scaleConfirmation
+  return !plan.extraction?.needsCalibration && (method === 'user_calibration' || method === 'user_area')
+}
+
 export function outputIssues(plan: PlanV1): Issue[] {
   const issues: Issue[] = []
-  if (plan.extraction?.needsCalibration) {
-    issues.push({ code: 'NEEDS_CALIBRATION', message: '比例尺尚未確認，請以已知長度校正後再輸出。' })
+  if (plan.extraction?.unitCandidates?.length) {
+    issues.push({
+      code: 'MULTI_UNIT',
+      message: '請先選擇一戶或手動框選後重新辨識。',
+    })
+  }
+  if ((plan.source || plan.walls?.length || plan.rooms?.length) && !scaleConfirmed(plan)) {
+    issues.push({
+      code: 'NEEDS_CALIBRATION',
+      message: '比例尺尚未確認，請以已知長度或室內坪數校正後再輸出。',
+    })
   }
   const walls = new Map((plan.walls ?? []).map((w) => [w.id, w]))
   const wallHeight = plan.defaults?.wallHeight ?? 3000

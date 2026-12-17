@@ -18,8 +18,9 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from ..config import Settings
 from ..errors import ApiError
 from ..extraction import seconds_to_utc_midnight, utc_day
-from ..images import PreparedImage
+from ..images import PreparedImage, crop_image
 from ..plan.schema import PlanV1
+from ..plan.validate import scale_confirmed
 from ..reconstruction.base import ReconstructionRequest, RoomGeometry
 from ..reconstruction.crosscheck import cross_check
 from ..reconstruction.media import (
@@ -293,7 +294,17 @@ async def create_model3d(
     body = body or Model3DRequest()
     if body.plan is not None and body.plan.id != project["id"]:
         raise ApiError(422, "PLAN_ID_MISMATCH", "平面資料與專案不符。")
-    plan = body.plan or PlanV1.model_validate_json(project["plan_json"])
+    saved = PlanV1.model_validate_json(project["plan_json"])
+    plan = body.plan or saved
+    for candidate in (saved, plan) if body.plan else (saved,):
+        if not candidate.walls and not candidate.rooms:
+            raise ApiError(409, "PLAN_EMPTY", "請先儲存含牆面或房間的平面圖，再建立 3D 模型。")
+        if candidate.extraction and candidate.extraction.unit_candidates:
+            raise ApiError(409, "MULTI_UNIT", "請先框選單一戶型並重新辨識。")
+        if not scale_confirmed(candidate):
+            raise ApiError(
+                409, "SCALE_NOT_CONFIRMED", "請先以已知長度或室內坪數校正比例並儲存，再建立 3D 模型。"
+            )
     plan_version = None if body.plan is not None else project["version"]
     frames = []
     if body.use_image and project["image_id"]:
@@ -301,9 +312,9 @@ async def create_model3d(
             request.app.state.storage.get, project["id"], f"{project['image_id']}.png"
         )
         img = PreparedImage(png, project["image_width"], project["image_height"], project["image_sha256"])
+        if plan.source and plan.source.crop:
+            img = await run_in_threadpool(crop_image, img, plan.source.crop)
         frames.append(to_frame(img, jpeg=False))
-    if not plan.walls and not frames:
-        raise ApiError(409, "NOTHING_TO_MODEL", "請先上傳平面圖或完成平面編輯。")
     req = ReconstructionRequest(
         mode="floorplan", frames=frames, plan=plan.model_dump(by_alias=True, exclude_none=True)
     )

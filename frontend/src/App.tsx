@@ -217,8 +217,8 @@ function Upload({
           return
         }
       }
-      if (config.provider !== 'mock' || !config.extractionEnabled) {
-        setError('目前僅開放模擬辨識，請使用掃描檔或啟用 mock。')
+      if (!config.extractionEnabled) {
+        setError('目前暫停平面圖辨識，請稍後再試或改用掃描檔。')
         return
       }
       if (action !== 'retry') {

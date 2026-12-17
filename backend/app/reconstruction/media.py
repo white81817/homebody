@@ -14,7 +14,8 @@ first video stream is decoded (``-map 0:v:0``; audio, subtitles, data streams,
 chapters and container metadata such as GPS ``©xyz`` atoms are dropped with
 ``-an -sn -dn -map_metadata -1 -map_chapters -1``), the tools run with a
 scrubbed environment and CPU/file-size limits (on macOS also inside the
-Blender Seatbelt profile), and every extracted frame is
+Blender Seatbelt profile, on Linux inside fresh namespaces — see
+:mod:`app.security.linux_sandbox`), and every extracted frame is
 re-encoded through :func:`app.images.normalize_image` (pixels only).
 """
 
@@ -33,6 +34,7 @@ from PIL import Image
 
 from ..errors import ApiError
 from ..images import PreparedImage, normalize_image
+from ..security import linux_sandbox
 from ..security.sniff import sniff
 from ..security.subproc import read_output, scrubbed_env, with_limits
 from .base import Frame
@@ -72,10 +74,20 @@ def _bad_video() -> ApiError:
     return ApiError(422, "VIDEO_UNREADABLE", "無法讀取影片，請改用 MP4/MOV 重新錄製或上傳照片。")
 
 
+def _sandbox_unavailable() -> ApiError:
+    return ApiError(503, "VIDEO_SANDBOX_UNAVAILABLE", "此伺服器的影片處理隔離環境未就緒，請改上傳多張照片。")
+
+
 def _contained(cmd: list[str], work: Path, deny_read: list[Path] | None = None) -> list[str]:
     """macOS: the same per-run Seatbelt profile as Blender (no network, no reads of
-    home/repo/data/other temp files, writes only in ``work``). Elsewhere: unchanged
-    (run the API in a container, see docs/DEPLOY.md)."""
+    home/repo/data/other temp files, writes only in ``work``). Linux: fresh user/PID/
+    mount/network namespaces with their own /proc (:mod:`app.security.linux_sandbox`,
+    policy ``LINUX_SANDBOX``), so the tool cannot see the API process at all."""
+    if linux_sandbox.is_linux():
+        try:
+            return linux_sandbox.contain(cmd, work, exe=cmd[0], deny_read=deny_read, label=Path(cmd[0]).name)
+        except linux_sandbox.SandboxUnavailable as e:
+            raise _sandbox_unavailable() from e
     if sys.platform != "darwin":
         return cmd
     if not Path(SANDBOX_EXEC).is_file():

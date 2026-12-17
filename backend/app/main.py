@@ -36,6 +36,7 @@ from .reconstruction.base import ReconstructionProvider
 from .reconstruction.registry import get_reconstruction_provider
 from .retention import purge
 from .security import headers as security_headers
+from .security import linux_sandbox
 from .security.audit import AuditLog
 from .security.bodylimit import BodyLimitMiddleware
 from .security.crypto import EnvelopeCipher
@@ -69,6 +70,7 @@ def create_app(
     http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
+    linux_sandbox.configure(settings.linux_sandbox, settings.production)
     problems = settings.production_problems()
     if problems:
         raise RuntimeError("refusing to start: " + "; ".join(problems))
@@ -94,6 +96,8 @@ def create_app(
             runner = JobRunner(settings, app.state.db, app.state.storage, app.state.meter, rp)
             app.state.jobs = runner
             await runner.recover_interrupted()
+            if linux_sandbox.is_linux():
+                log.info("linux tool sandbox: %s", linux_sandbox.status())
             log.info("vision provider: %s (%s); reconstruction: %s (%s)", p.name, p.model, rp.name, rp.model)
             sweeper = (
                 asyncio.create_task(retention_loop(app), name="retention")

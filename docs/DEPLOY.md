@@ -264,6 +264,7 @@ logged and is never committed; the code reads it as `SecretStr`.
 | `BLENDER_SANDBOX` | unset | `container\|microvm\|sandbox-exec`: operator attestation; **required for Blender to run in production** |
 | `BLENDER_TIMEOUT_S` | `180` | Wall clock; process group killed |
 | `BLENDER_DENY_NETWORK` | `true` | macOS: per-run Seatbelt profile (also used for ffmpeg) |
+| `LINUX_SANDBOX` | `auto` | Linux: run Blender/ffmpeg/ffprobe in fresh user+PID+mount+network namespaces (bubblewrap, else util-linux `unshare`), §5. `required` = refuse to start/run without one; `auto` = refuse in production, loud error and unsandboxed run in development; `off` = never wrap (only if the tools already run in their own sandbox) |
 | `MAX_ASSET_BYTES` | `52428800` | Cap per stored GLB/.blend |
 | `MODEL_CROSSCHECK_TOLERANCE_PCT` / `_MM` | `5` / `150` | Model vs plan mismatch threshold |
 
@@ -375,15 +376,51 @@ On **Linux**, before launching a child the API sets and verifies `PR_SET_DUMPABL
 This affects the whole API process for the rest of its lifetime, including core dumps
 and debugging. Access to [the parent environment](https://man7.org/linux/man-pages/man5/proc_pid_environ.5.html)
 is subject to [ptrace access checks](https://man7.org/linux/man-pages/man2/ptrace.2.html).
-Drop all capabilities including `CAP_SYS_PTRACE`. Run the synthetic parent test as an
-unprivileged user with procfs mounted.
+Drop all capabilities including `CAP_SYS_PTRACE`.
+
+`PR_SET_DUMPABLE=0` does **not** protect `/proc/<pid>/cmdline`: any process of the same
+user can read the API's argv (CI caught this, CX-15). So every Blender/ffmpeg/ffprobe run
+is wrapped (`app/security/linux_sandbox.py`, `LINUX_SANDBOX`) in fresh unprivileged
+namespaces with its own `/proc`, in which the API process does not exist:
+
+- **bubblewrap** (preferred, `apt install bubblewrap`): `--unshare-all` (user, PID, mount,
+  network, IPC, UTS, cgroup), new `/proc` and minimal `/dev`, read-only root, private `/tmp`,
+  only the per-run work dir writable, home / repository (`.env`) / `DATA_DIR` covered by empty
+  tmpfs (the tool's own install dir is re-bound read-only), `--cap-drop ALL`,
+  `--die-with-parent`, `--new-session`.
+- **util-linux `unshare`** (fallback, needs `unshare`, `setpriv`, `mount`): user, PID, mount,
+  network, IPC and UTS namespaces with `--mount-proc`; home / repository / `DATA_DIR` covered by
+  read-only mode-000 tmpfs; the tool is exec'd via `setpriv --no-new-privs` with an empty
+  capability bounding set, so it cannot unmount them. It does **not** give a read-only root or
+  a private `/tmp` (other jobs' temp files stay readable): install bubblewrap.
+
+Which backend works is probed once per process (`/bin/true` through it) and logged at startup
+(`linux tool sandbox: bwrap (auto)`). Unprivileged user namespaces must be allowed: Ubuntu 24.04
+restricts them through AppArmor (`kernel.apparmor_restrict_unprivileged_userns=1`; set it to `0`,
+or install an AppArmor profile that grants `userns` to `/usr/bin/bwrap`), some hardened kernels
+use `kernel.unprivileged_userns_clone=0` / `user.max_user_namespaces=0`, and Docker's default
+seccomp profile blocks nested namespaces. Without a working backend, `LINUX_SANDBOX=auto`
+refuses video (HTTP 503 `VIDEO_SANDBOX_UNAVAILABLE`) and Blender (`sandbox_unavailable`) in
+production and only runs them unwrapped in development with an `ERROR`-level log;
+`LINUX_SANDBOX=required` additionally refuses to start. Set `LINUX_SANDBOX=off` only when
+`BLENDER_BIN`/`FFMPEG_BIN`/`FFPROBE_BIN` are themselves wrappers into a separate sandbox
+(nsjail, Podman, gVisor, microVM). Independently, never pass secrets on the API's command line
+(they are read from the environment / `backend/.env` only).
+
+CI (GitHub-hosted `ubuntu-latest`) installs bubblewrap, lifts the AppArmor restriction and sets
+`HB_REQUIRE_LINUX_SANDBOX=bwrap,unshare`, so `tests/test_security_linux_sandbox.py` and the
+synthetic parent test must prove — against an unsandboxed control run of the same probe — that
+neither backend can read the parent's `cmdline`/`environ`, `DATA_DIR` or loopback network. On a
+host without namespaces and without that variable those tests verify the refusal and skip.
+Run them on the deployment host as the unprivileged service user.
 
 **Remaining production requirements**
 
 - Limit memory at the host or container level. CPU and per-file limits leave total RAM and disk use unbounded.
-- On Linux isolate each tool from API files, other processes and the network. The parent
-  guard covers the API process only. Other processes may carry the same environment.
-  A shared API container with the same filesystem and process namespace is insufficient.
+- On Linux the built-in namespace wrapper (above) isolates each tool from the API process,
+  other processes, the network and the sensitive directories. It is not a VM boundary and
+  adds no seccomp filter or memory cgroup: keep the systemd/container limits below, and for
+  public scale prefer the worker split.
 - `BLENDER_SANDBOX=container` or `microvm` records the operator's attestation. Provide an
   actual wrapper. The `sandbox-exec` option only enables Blender on macOS with the binary
   present and `BLENDER_DENY_NETWORK=true`.

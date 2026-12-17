@@ -22,7 +22,10 @@ container/VM without network or secrets, see docs/SECURITY.md and docs/DEPLOY.md
    (:func:`sandbox_profile`) — no network, writes only to the work directory,
    no reads of the home directory, repository/``.env``, data directory or
    other temp files. Seatbelt is deprecated by Apple and not a hardened
-   boundary either; Linux has no equivalent here, hence ``BLENDER_SANDBOX``.
+   boundary either. Linux: fresh user/PID/mount/network namespaces with their
+   own /proc via bubblewrap or util-linux ``unshare``
+   (:mod:`app.security.linux_sandbox`, policy ``LINUX_SANDBOX``) — still not
+   a VM boundary, hence ``BLENDER_SANDBOX`` in production.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import BACKEND_DIR, REPO_DIR
+from ..security import linux_sandbox
 from ..security.subproc import read_output, scrubbed_env, with_limits
 
 log = logging.getLogger(__name__)
@@ -174,6 +178,11 @@ def run_blender(
                 return BlenderResult(ok=False, error="sandbox_unavailable")
             profile = sandbox_profile(work, blender_bin, deny_read)
             cmd = ["/usr/bin/sandbox-exec", "-p", profile, *cmd]
+        elif linux_sandbox.is_linux():
+            try:
+                cmd = linux_sandbox.contain(cmd, work, exe=blender_bin, deny_read=deny_read, label="blender")
+            except linux_sandbox.SandboxUnavailable:
+                return BlenderResult(ok=False, error="sandbox_unavailable")
         env = scrubbed_env(tmp)
         proc = subprocess.Popen(
             cmd,

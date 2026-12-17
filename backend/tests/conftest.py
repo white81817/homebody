@@ -37,9 +37,14 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
                 "ECPAY_",
                 "STRIPE_",
                 "BILLING_",
+                "LINUX_SANDBOX",
             )
         ):
             monkeypatch.delenv(key, raising=False)
+    # create_app() configures the process-wide Linux sandbox policy; never leak it between tests.
+    from app.security import linux_sandbox
+
+    monkeypatch.setattr(linux_sandbox, "_state", {"mode": "auto", "production": False})
 
 
 @pytest.fixture

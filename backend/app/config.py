@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     blender_sandbox: Literal["container", "microvm", "sandbox-exec"] | None = None
     """How BLENDER_BIN is isolated. In production Blender only runs when this is set (an operator
     attestation that BLENDER_BIN is a wrapper running Blender in a no-network, no-secrets box)."""
+    linux_sandbox: Literal["required", "auto", "off"] = "auto"
+    """Linux: run Blender/ffmpeg/ffprobe in fresh user+PID+mount+net namespaces (bwrap or unshare).
+    required = refuse when unavailable; auto = refuse in production, warn loudly in dev;
+    off = never wrap (only when the tools already run in their own sandbox)."""
     blender_timeout_s: float = 180.0
     blender_deny_network: bool = True
     """macOS: wrap Blender in sandbox-exec with a deny-network profile."""
@@ -169,4 +173,9 @@ class Settings(BaseSettings):
                 problems.append("PUBLIC_BASE_URL must be https in production")
             if self.mock_fallback_sample:
                 problems.append("MOCK_FALLBACK_SAMPLE must be false in production")
+        if self.linux_sandbox == "required":
+            from .security import linux_sandbox
+
+            if linux_sandbox.is_linux() and linux_sandbox.available_backend() is None:
+                problems.append("LINUX_SANDBOX=required but neither bwrap nor unshare can create namespaces")
         return problems

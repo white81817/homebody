@@ -203,6 +203,20 @@ def test_child_cannot_inspect_synthetic_parent(tmp_path):
 
     if sys.platform == "linux" and os.geteuid() == 0:
         pytest.skip("requires an unprivileged worker without CAP_SYS_PTRACE")
+    if sys.platform == "linux":
+        from app.errors import ApiError
+        from app.reconstruction.media import _contained
+        from app.security import linux_sandbox
+
+        if linux_sandbox.available_backend() is None:
+            # Configured behaviour without namespaces: LINUX_SANDBOX=required refuses
+            # (and auto refuses in production) instead of running the tool exposed.
+            assert not os.environ.get("HB_REQUIRE_LINUX_SANDBOX"), "CI requires a working Linux sandbox"
+            linux_sandbox.configure("required", production=False)
+            with pytest.raises(ApiError) as err:
+                _contained([sys.executable], tmp_path)
+            assert err.value.code == "VIDEO_SANDBOX_UNAVAILABLE"
+            pytest.skip("no unprivileged user namespaces on this host; refusal verified instead")
     child = tmp_path / "probe"
     child.write_text(f"""#!{sys.executable}
 import ctypes, json, os, subprocess, sys
@@ -257,7 +271,7 @@ subprocess.run(argv + [str(work / "control.json")], env=env, cwd=work, check=Tru
     subprocess.run(
         [sys.executable, "-c", parent, str(child), "hb-synthetic-argv"],
         cwd=REPO_DIR / "backend",
-        env={"HB_TEST_MARKER": "synthetic", "PATH": "/usr/bin:/bin"},
+        env={"HB_TEST_MARKER": "synthetic", "PATH": "/usr/bin:/bin", "LINUX_SANDBOX": "required"},
         check=True,
         timeout=30,
     )
@@ -270,6 +284,8 @@ subprocess.run(argv + [str(work / "control.json")], env=env, cwd=work, check=Tru
     # Control: without the sandbox the probe can see the parent — it is not blind.
     if sys.platform == "darwin":
         assert control["procargs"] == "leaked" and control["pidpath"] == "leaked", control
+    else:  # same-uid argv is world-readable in /proc; only a PID namespace hides it (CX-15)
+        assert control["cmdline"] == "leaked", control
     # Sandboxed: no channel leaks; a denial is the expected, passing outcome.
     assert all(sandboxed[c] != "leaked" for c in channels), sandboxed
     if sys.platform == "darwin":

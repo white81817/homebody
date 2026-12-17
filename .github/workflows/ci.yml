@@ -24,7 +24,16 @@ jobs:
         run: ruff check . && ruff format --check .
       - name: Schema / TS types are up to date
         run: python scripts/export_schema.py --check
+      - name: Linux tool sandbox prerequisites (bubblewrap, unprivileged user namespaces)
+        # Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor; the API's
+        # Blender/ffmpeg sandbox needs them (docs/DEPLOY.md §5, CX-15).
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Tests (mock provider, no network)
+        env:
+          HB_REQUIRE_LINUX_SANDBOX: bwrap,unshare
         run: pytest
 
   frontend:

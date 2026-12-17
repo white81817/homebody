@@ -114,11 +114,11 @@ Legend: **Implemented** (code + tests) · **Documented** (plan only, not built).
   - indices validated, node graph depth ≤ 64 with no cycles, finite matrices
   - tests: 22 malformed cases, truncation at every 7th byte, 400 seeded random byte-flip mutations. OBJ and RoomPlan JSON have malformed and fuzzed tests too.
 - `.blend` (raw, gzip or zstd) is never accepted (415 `BLEND_NOT_ACCEPTED`). The only `.blend` files are written by our own Blender runner.
-- **Blender containment (verified):**
+- **Blender containment** (see §9 for host verification)
   - Model scripts only run when `BLENDER_BIN` is set. With `APP_ENV=production` they also need `BLENDER_SANDBOX` (`container|microvm|sandbox-exec`), an operator attestation; otherwise scripts are stored, not run.
   - Each run is a separate process in a fresh temp dir, with env reduced to PATH/HOME/TMPDIR/LANG (no keys).
   - Blender flags: `--factory-startup --disable-autoexec`. A wall-clock timeout kills the process group, and `ulimit -t/-f` cap CPU and file size.
-  - Output is size-capped and must start with `glTF`.
+  - Reads are limited to bounded, single-link regular files. GLB publication also requires a successful mesh parse.
   - On macOS, a per-run Seatbelt profile allows no network, no writes outside the work dir, and no reads of `$HOME`, the repository (incl. `backend/.env`), `DATA_DIR` or other temp dirs.
   - The static script screen is only a contract check. The tests show it can be bypassed and that the sandbox still contains the script.
   - **Recommendation:** production should run Blender in a separate container or microVM (gVisor/Firecracker) with no network, a read-only root, no secrets, cgroup memory/CPU limits and a non-root user. Linux has no in-process equivalent to Seatbelt here. See DEPLOY.md §5.
@@ -137,7 +137,7 @@ Legend: **Implemented** (code + tests) · **Documented** (plan only, not built).
   - Anonymous projects are purged `RETENTION_DAYS` (30) after their last save or authorised access; account-owned projects after `ACCOUNT_RETENTION_DAYS` (365).
   - Orphan directories are removed, and audit rows are kept `AUDIT_RETENTION_DAYS` (400).
   - The purge runs in-process every `RETENTION_SWEEP_HOURS`, or via `python -m app.maintenance purge [--dry-run]` (prints counts only).
-- Privacy notice: `docs/PRIVACY_zh-TW.md`, served by `GET /api/privacy` together with the retention settings and the active AI providers. The frontend can show this; no UI page is built yet.
+- Privacy notice: `docs/PRIVACY_zh-TW.md`, served by `GET /api/privacy` together with the retention settings and the active AI providers. The SPA presents a short notice at `/privacy`. The complete notice still needs launch review.
 - What each AI provider receives, and their documented data use, is tabulated in the privacy notice. **TODO:** verify every provider statement against the provider's current documentation before launch. Claims are limited to public documentation.
 
 ### 5.6 Platform — Implemented unless noted
@@ -155,7 +155,7 @@ Legend: **Implemented** (code + tests) · **Documented** (plan only, not built).
   - tied to the credit ledger: limits apply before any credit reservation or provider call. A global daily cap applies to signup credit grants, and per-project/daily provider quotas back them up.
   - Behind a proxy, use `--proxy-headers --forwarded-allow-ips=<proxy>`.
 - **Audit log:** an event name, outcome, keyed-hash (HMAC) project/account/IP pseudonyms, the request id, and a strict scalar `detail` allowlist. No filenames, names, images or tokens are recorded.
-- **Dependency audit in CI:** `pip-audit` covers backend runtime and dev requirements; `npm audit --omit=dev --audit-level=high` covers the frontend. Findings fixed in this pass: react-router 6 → 7 (High), unused `@react-three/drei` removed (pulled in cross-spawn and fflate). Dev-only advisories remain in vite/vitest/esbuild, which only run in the dev server and test runner, not in production; they need major upgrades and are tracked as SR-12.
+- **Dependency audit in CI:** `pip-audit` covers backend runtime and dev requirements; `npm audit --omit=dev --audit-level=high` covers the frontend. Findings fixed in this pass: react-router 6 → 7 (High), unused `@react-three/drei` removed (pulled in cross-spawn and fflate). The Vite and Vitest upgrades resolved the development advisories in SR-12. Include dev dependencies when auditing the toolchain.
 
 ### 5.7 Payments — Implemented (sandbox verification pending)
 
@@ -181,16 +181,16 @@ Independent review pass over the backend routes, upload/parsing code, reconstruc
 | --- | --- | --- | --- | --- |
 | SR-1 | **High** | Blender sandbox | The macOS profile was `(allow default)(deny network*)`: model-generated scripts could read any file the API user can (e.g. `backend/.env` with API and payment keys, `~/.ssh`, the database) and write anywhere. The static screen is bypassable (`__builtins__['op'+'en']`, verified), and the output GLB is returned to the user, giving an exfiltration channel via prompt-injected images. | **Fixed** (159157b): per-run profile denies reads of home/repo/`.env`/data/temp and writes outside the work dir. Verified with real Blender 5.3; tests in `test_security_sandbox.py` |
 | SR-2 | **High** | Frontend deps | `react-router` 6.30 had High advisories (open redirect via backslash/tab, constructor injection, ReDoS) in production deps; `@react-three/drei` (unused) pulled vulnerable `cross-spawn`/`fflate` into prod deps | **Fixed** (5a26c5d): react-router-dom 7.18, drei removed; `npm audit --omit=dev --audit-level=high` clean |
-| SR-3 | Medium | Video | ffmpeg/ffprobe parse untrusted video in a plain subprocess (env scrubbed, rlimits) that can still read the API user's files | **Fixed on macOS** (8eae3f4: same Seatbelt profile). **Open on Linux:** run the API or the media workers in a container (DEPLOY.md §5) |
+| SR-3 | Medium | Video | ffmpeg/ffprobe parse untrusted video in a plain subprocess (env scrubbed, rlimits) that can still read the API user's files | **Fixed on macOS** (8eae3f4: same Seatbelt profile). **Open on Linux** for filesystem, network and resource isolation (DEPLOY.md §5). CX-3 covers process inspection |
 | SR-4 | Medium | Deletion | Deleted plans/room names remained in SQLite free pages and the WAL until overwritten | **Fixed** (9e081c1): `secure_delete=ON` + WAL checkpoint; test greps the DB files |
 | SR-5 | Medium | Prompt injection | `RawOpening.label` (model output) was a plain string (only length-capped), unlike other text fields | **Fixed** (9e081c1): `SafeText(40)` |
 | SR-6 | Low | HTTP | Chunked bodies over the cap got FastAPI's generic 400 instead of 413 (still rejected, but the client saw the wrong error) | **Fixed** (9e081c1) |
 | SR-7 | Low | CORS | Production inherited the dev default `CORS_ORIGINS=["http://localhost:5173"]` | **Fixed**: plain-http origins ignored in production |
 | SR-8 | Medium | Frontend | Edit and account tokens are stored in `localStorage` and readable by any script on the origin | **Open (accepted for pilot)**: CSP `script-src 'self'`, no third-party scripts, sanitised AI text. Real fix: §5.1 accounts plan (HttpOnly sessions / passkeys) |
-| SR-9 | Low | Rate limits | The per-account AI limiter keys on the *unauthenticated* account-id prefix of `X-Account-Token`; someone who knows an account id could exhaust that account's hourly AI slots (no credit impact; ids are not public) | Open: key after authentication when billing is on |
-| SR-10 | Low | Retention | The purge deletes inactive projects without cancelling an in-flight job; a job finishing afterwards could write orphan files (removed by the next sweep). Unlikely: projects with running jobs are recently accessed | Open |
+| SR-9 | Low | Rate limits | The per-account AI limiter keys on the *unauthenticated* account-id prefix of `X-Account-Token`; someone who knows an account id could exhaust that account's hourly AI slots (no credit impact; ids are not public) | **Fixed** in CX-11. Authenticate before using the wallet bucket |
+| SR-10 | Low | Retention | The purge deletes inactive projects without cancelling an in-flight job; a job finishing afterwards could write orphan files (removed by the next sweep). Unlikely: projects with running jobs are recently accessed | **Fixed** in CX-12. Defer active jobs and recheck on delete |
 | SR-11 | Low | Deployment | Without `--proxy-headers`/`--forwarded-allow-ips`, all clients behind a proxy share one IP bucket (self-DoS of limits); trusting all forwarders allows spoofing | Documented (DEPLOY.md) |
-| SR-12 | Low | Dev deps | vite 5 / vitest 2 / esbuild advisories (dev server, test runner; not shipped) need major upgrades | Open: upgrade vite 6+/vitest 3+ separately |
+| SR-12 | Low | Dev deps | vite 5 / vitest 2 / esbuild advisories (dev server, test runner; not shipped) need major upgrades | **Fixed** in CX-4. Vite 6 and Vitest 4, full npm audit clean |
 | SR-13 | Info | Payments | PAYUNi field names are unverified against a sandbox merchant | Open: launch checklist |
 | SR-14 | Info | Crypto | Legacy plaintext files remain readable after enabling `HOMEBODY_DATA_KEY` (needed for migration) | Documented: run `python -m app.maintenance reencrypt` after enabling |
 | SR-15 | Info | Disclosure | `/api/config` reveals provider/model names | Accepted (needed by the UI) |
@@ -204,7 +204,7 @@ Reviewed with no issues found: the IDOR matrix and token handling, signed URLs (
 - [ ] TLS via Caddy/Cloudflare/platform; HSTS observed; `--proxy-headers --forwarded-allow-ips=<proxy ip>`
 - [ ] `CORS_ORIGINS=[]` unless a separate frontend origin is used
 - [ ] Blender: either unset `BLENDER_BIN`, or run it in a container/microVM and set `BLENDER_SANDBOX`
-- [ ] ffmpeg: API in a container as non-root with a read-only root FS (Linux)
+- [ ] ffmpeg and ffprobe isolated from API files and processes, unprivileged workers with network and resource limits (Linux)
 - [ ] AI keys: organisation-level data controls reviewed; provider statements in PRIVACY_zh-TW.md verified (TODO there); Gemini only on a paid tier
 - [ ] PAYUNi sandbox: checkout, success, failure, retry, replayed notify, amount mismatch; then production keys
 - [ ] Privacy notice reviewed by counsel, operator identity/contact filled in, linked from the UI
@@ -212,3 +212,32 @@ Reviewed with no issues found: the IDOR matrix and token handling, signed URLs (
 - [ ] Encrypted off-host backups of `DATA_DIR` (SQLite via `.backup`), restore tested
 - [ ] CI green, including the `audit` job; `ACCESS_CODE` set for an invite-only pilot
 - [ ] Incident contact and a way to rotate: signing key (invalidates links, re-keys audit pseudonyms), data key, AI and payment keys
+
+## 9. Security review (Codex, gpt-6.3-astra)
+
+Reviewed the backend and SPA against the project and wallet capability model, the deployment guide, the privacy notice and SR-1 through SR-15. Severity reflects impact on the pilot except where a package advisory is explicitly identified. Fixed means the code and regression coverage are in this branch. Deployment checks are listed separately.
+
+| ID | Severity | Finding and control | Status |
+|---|---|---|---|
+| CX-1 | High | A held or settled idempotency key could fund a different project or a fresh extraction. Job admission now checks project, payer and kind under a lock. Extraction retries can only read cached pixels. Usable results and their holds settle atomically, with one charge for concurrent waiters. | Fixed |
+| CX-2 | High | A worker could leave a link for the API to follow with its own privileges. Outputs are opened without following symlinks, checked on that descriptor for regular type and a single link, and read with byte limits. Worker diagnostics no longer fill an unbounded pipe. | Fixed |
+| CX-3 | High | The existing child environment allowlist still allowed attempts to inspect the parent. Blender, ffprobe and ffmpeg keep only PATH, HOME, TMPDIR and LANG. Linux sets and verifies a non-dumpable API process. Seatbelt restricts process inspection, argument queries and signals. The macOS profile also covers the configured media data directory. | Fixed. Verified on the macOS host (2026-12-17): the synthetic parent probe is denied `KERN_PROCARGS2`, `proc_pidpath` and `ps`, while an unsandboxed control run of the same probe reads the parent, so a denial is real evidence |
+| CX-4 | Critical (development advisories) | The full npm audit flagged the Vite and Vitest toolchain. Upgraded Vite to 6 and Vitest to 4 and regenerated the lockfile. These packages run during development, builds and tests. | Fixed |
+| CX-5 | High | Checkout was available during free operation and could select alternate processors. Notification handling accepted ambiguous payment evidence, including simulated ECPay payments. Block sandbox checkout and notifications in production, require explicit PAYUNi merchant, trade status and paid transaction ID, reject duplicate form fields and enforce exact TWD amounts in the Stripe adapter. | Fixed. SR-13 remains open |
+| CX-6 | Medium | A browser POST to the payment return could get 405. Both GET and POST now issue a no-store 303 to a fixed local SPA route. Only a single valid order ID can select an order. The original wallet polls the owner-checked API. Posted fields, status claims and redirect targets have no authority. | Fixed |
+| CX-7 | Medium | A shared project token exposed the payer's wallet balance in job lists and details. Charge data now requires the matching authenticated wallet. | Fixed |
+| CX-8 | Medium | Global pixel cache hits and shared in-flight tasks could reveal another project's uploads. Keys now include project ID. A failed or stale extraction cannot populate the cache. | Fixed |
+| CX-9 | Medium | Crops accepted coerced numbers, saved boxes could exceed the source, and invalid calibration could spend credits. Check strict integer bounds, span and scale. Reject stale model inputs. Keep printed areas and unit suggestions out of reconstruction prompts, omit free-form object labels and sanitise room names. | Fixed |
+| CX-10 | High | Multipart headers, OBJ whitespace, ZIP directory allocation, polygon work and media decoding could consume disproportionate resources. Added budgets and bounded parsing, including GLB checks before publishing generated models and refusal of external image references. | Fixed |
+| CX-11 | Medium | Forged account prefixes consumed another wallet's quota, concurrent requests raced the limiter and a zero persistent quota admitted one call. Authenticate first, lock and cap buckets, throttle invite attempts and checkout, and enforce quotas on the first call. | Fixed |
+| CX-12 | Medium | Purge could race active work and interruptions could leave detached credit holds. Recheck activity during deletion, defer active jobs, guard late inserts, refund orphan holds on exclusive startup and commit job success together with the charge. | Fixed |
+| CX-13 | Medium | Early responses could bypass security headers and errors could echo user fields or log sensitive diagnostics. Wrap the whole HTTP stack, restrict production CORS and docs policy, and limit error detail to safe types and request IDs. | Fixed |
+| CX-14 | Medium | Same-origin script execution would expose browser capabilities in localStorage (SR-8). Keep the strict script policy and migrate to authenticated sessions before expanding the trust model. | Open |
+| CX-15 | Medium | Linux workers still need host-enforced filesystem, PID, network and memory isolation (SR-3). Apply DEPLOY.md §5 to all three tools and run the synthetic parent test without elevated privileges. | Open |
+| CX-16 | Info | Merchant compatibility, including PAYUNi encrypted fields, key/IV requirements, failure states and asynchronous notifications, needs a sandbox merchant (SR-13). Keep live checkout disabled pending verification. | Open |
+
+**Route coverage.** The authorization matrix covers public, project, signed-file, account and webhook routes. Unit selection and cropped re-extraction use the project extract route. Area calibration is calculated in the SPA and saved by versioned project PUT. Both require the project edit token. Signed downloads bind the current edit token hash, project, file and expiry. Treat the complete URL as a bearer credential and omit it from access logs.
+
+**Model boundary.** Unit labels and area strings are bounded display data. Dashed walls use a fixed style enum and carry a review flag. The regression suite exercises hostile text, invalid crops, stale images, failed postprocessing, concurrent settlement, cross-project retries, wallet privacy, upload limits and payment returns. A model can still misinterpret an image. Generated scripts require independent containment.
+
+**Verification scope.** Tests use mock providers, synthetic credentials and a synthetic parent environment. The launch argument tests run without nested sandbox privileges. Real macOS Seatbelt, Blender and media tests require an unrestricted test host. The Linux procfs probe requires Linux. The frontend audit included development dependencies. The installed Python packages were checked against PyPI release metadata. A separate `pip-audit -r requirements-dev.txt` run covered both runtime and development requirements and reported no known vulnerabilities.

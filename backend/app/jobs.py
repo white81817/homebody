@@ -16,6 +16,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -52,6 +53,7 @@ class JobRunner:
         self.storage = storage
         self.meter = meter
         self.provider = provider
+        self.admission_lock = threading.Lock()
         self._sem = asyncio.Semaphore(settings.max_concurrent_reconstructions)
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._projects: dict[str, str] = {}
@@ -100,21 +102,19 @@ class JobRunner:
     async def _run(self, job_id: str, rid: str | None, work: Work) -> None:
         try:
             async with self._sem:
-                await run_in_threadpool(
+                started = await run_in_threadpool(
                     self.db.update_job, job_id, now_iso(), only_if=("queued",), status="running"
                 )
+                if not started:
+                    await run_in_threadpool(self.meter.refund_id, rid, "deleted")
+                    return
                 async with asyncio.timeout(self.settings.reconstruction_timeout_s):
                     result = await work()
-                # Commit before publishing "succeeded" (the work is done and its assets stored).
-                await run_in_threadpool(self.meter.commit_id, rid)
-                await run_in_threadpool(
-                    self.db.update_job,
-                    job_id,
-                    now_iso(),
-                    only_if=("running",),
-                    status="succeeded",
-                    result_json=json.dumps(result, ensure_ascii=False),
+                published = await run_in_threadpool(
+                    self.db.complete_job, job_id, rid, json.dumps(result, ensure_ascii=False), now_iso()
                 )
+                if not published:
+                    await run_in_threadpool(self.meter.refund_id, rid, "deleted")
         except (ApiError, ProviderError) as e:
             await self._fail(job_id, rid, e.code, e.message)
         except TimeoutError:
@@ -130,8 +130,8 @@ class JobRunner:
                 error_message="伺服器重新啟動，工作已中斷，點數已退回，請重新送出。",
             )
             raise
-        except Exception:
-            log.exception("job %s failed", job_id)
+        except Exception as exc:
+            log.error("job %s failed (%s)", job_id, type(exc).__name__)
             await self._fail(job_id, rid, "INTERNAL", "3D 重建發生錯誤，點數已退回，請稍後再試。")
 
     async def recover_interrupted(self) -> None:
@@ -144,6 +144,10 @@ class JobRunner:
                 "INTERRUPTED",
                 "伺服器重新啟動，工作已中斷，點數已退回，請重新送出。",
             )
+
+        # Startup is exclusive. A crash during extraction or between hold and
+        # job insert can leave reservations with no job row at all.
+        await run_in_threadpool(self.meter.store.refund_orphan_holds)
 
     async def shutdown(self) -> None:
         tasks = list(self._tasks.values())

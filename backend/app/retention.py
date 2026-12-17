@@ -49,16 +49,18 @@ def purge(state, *, now: dt.datetime | None = None, dry_run: bool = False) -> Pu
     s, db, storage = state.settings, state.db, state.storage
     now = now or dt.datetime.now(dt.UTC)
     report = PurgeReport(dry_run=dry_run)
-    report.projects = db.inactive_projects(
+    cutoffs = (
         _iso(now - dt.timedelta(days=s.retention_days)),
         _iso(now - dt.timedelta(days=s.account_retention_days)),
     )
+    report.projects = db.inactive_projects(*cutoffs)
+    directories = storage.project_ids()
     live = db.all_project_ids()
-    report.orphan_dirs = [pid for pid in storage.project_ids() if pid not in live]
+    report.orphan_dirs = [pid for pid in directories if pid not in live]
     if dry_run:
         return report
+    report.projects = [pid for pid in report.projects if db.delete_project(pid, inactive_before=cutoffs)]
     for pid in report.projects:
-        db.delete_project(pid)
         storage.delete_project(pid)
     for pid in report.orphan_dirs:
         storage.delete_project(pid)

@@ -11,6 +11,7 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 from fastapi import Request
+from starlette.datastructures import MutableHeaders
 
 from ..billing.payments import ECPayProvider, PayuniProvider
 
@@ -51,8 +52,8 @@ PERMISSIONS_POLICY = (
 
 
 def apply(request: Request, headers, *, hsts_max_age: int) -> None:
-    path = request.url.path
-    docs = path in ("/api/docs", "/api/docs/oauth2-redirect")
+    path = request.scope["path"]
+    docs = not request.app.state.settings.production and path in ("/api/docs", "/api/docs/oauth2-redirect")
     headers.setdefault("Content-Security-Policy", DOCS_CSP if docs else SPA_CSP)
     headers.setdefault("X-Content-Type-Options", "nosniff")
     headers.setdefault("Referrer-Policy", "no-referrer")
@@ -62,5 +63,19 @@ def apply(request: Request, headers, *, hsts_max_age: int) -> None:
     headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     if path.startswith("/api/"):
         headers.setdefault("Cache-Control", "no-store")
-    if request.url.scheme == "https" and hsts_max_age > 0:
+    if request.scope.get("scheme") == "https" and hsts_max_age > 0:
         headers.setdefault("Strict-Transport-Security", f"max-age={hsts_max_age}; includeSubDomains")
+
+
+class SecurityHeaders:
+    def __init__(self, app, *, hsts_max_age: int):
+        self.app = app
+        self.hsts_max_age = hsts_max_age
+
+    async def __call__(self, scope, receive, send):
+        async def with_headers(message):
+            if message["type"] == "http.response.start":
+                apply(Request(scope), MutableHeaders(scope=message), hsts_max_age=self.hsts_max_age)
+            await send(message)
+
+        await self.app(scope, receive, with_headers)

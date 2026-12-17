@@ -4,6 +4,7 @@ import type {
   CheckoutResponse,
   CrossCheck,
   JobResponse,
+  OrderResponse,
   PricingResponse,
   CatalogFacets,
   CatalogPage,
@@ -86,6 +87,8 @@ function wallet(token?: string): Record<string, string> {
 export const api = {
   createAccount: () => request<CreateAccountResponse>('/accounts', { method: 'POST' }),
   account: (token: string) => request<AccountResponse>('/accounts/me', { headers: wallet(token) }),
+  order: (id: string, token: string, signal: AbortSignal) =>
+    request<OrderResponse>('/billing/orders/' + encodeURIComponent(id), { headers: wallet(token), signal }),
   pricing: () => request<PricingResponse>('/billing/pricing'),
   checkout: (productId: string, token: string) => {
     const opts = json({ productId })

@@ -12,12 +12,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import errors
+from .api.billing import billing_return
 from .api.billing import router as billing_router
 from .api.catalog import router as catalog_router
 from .api.jobs import router as jobs_router
@@ -131,14 +132,8 @@ def create_app(
 
     errors.install(app)
 
-    @app.middleware("http")
-    async def security_headers_mw(request: Request, call_next):
-        response = await call_next(request)
-        security_headers.apply(request, response.headers, hsts_max_age=settings.hsts_max_age)
-        return response
-
     # The SPA is same-origin; in production plain-http origins (e.g. the dev default) are dropped.
-    cors_origins = [o for o in settings.cors_origins if not (settings.production and o.startswith("http://"))]
+    cors_origins = [o for o in settings.cors_origins if not settings.production or o.startswith("https://")]
     if cors_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -161,10 +156,15 @@ def create_app(
         upload_limit=max(settings.max_upload_bytes, settings.recon_max_upload_bytes) + 1024 * 1024,
     )
 
+    # Wrap early 413s and CORS preflight responses as well.
+    app.add_middleware(security_headers.SecurityHeaders, hsts_max_age=settings.hsts_max_age)
+
     app.include_router(router)
     app.include_router(catalog_router)
     app.include_router(jobs_router)
     app.include_router(billing_router)
+    app.get("/billing/return")(billing_return)
+    app.post("/billing/return")(billing_return)
 
     if settings.frontend_dist.is_dir():
         app.mount("/", SPAStaticFiles(directory=settings.frontend_dist, html=True), name="spa")

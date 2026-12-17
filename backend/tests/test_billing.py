@@ -281,6 +281,10 @@ def test_ecpay_check_mac_round_trip() -> None:
     notify["CheckMacValue"] = p.check_mac(notify)
     event = p.parse_webhook({}, urllib.parse.urlencode(notify).encode())
     assert (event.status, event.amount_twd) == ("paid", 150)
+    simulated = {**notify, "SimulatePaid": "1"}
+    simulated["CheckMacValue"] = p.check_mac(simulated)
+    with pytest.raises(WebhookRejected):
+        p.parse_webhook({}, urllib.parse.urlencode(simulated).encode())
     notify["TradeAmt"] = "15"
     with pytest.raises(WebhookRejected):
         p.parse_webhook({}, urllib.parse.urlencode(notify).encode())
@@ -290,7 +294,8 @@ def test_stripe_webhook_signature() -> None:
     p = StripeProvider(None, "whsec_test")
     body = json.dumps(
         {"id": "evt_1", "type": "checkout.session.completed",
-         "data": {"object": {"client_reference_id": "HB3", "amount_total": 15000, "payment_status": "paid"}}}
+         "data": {"object": {"client_reference_id": "HB3", "amount_total": 15000,
+                             "currency": "twd", "payment_status": "paid"}}}
     ).encode()  # fmt: skip
     ts = int(time.time())
     sig = hmac.new(b"whsec_test", f"{ts}.".encode() + body, hashlib.sha256).hexdigest()

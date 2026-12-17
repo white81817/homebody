@@ -82,10 +82,10 @@ ScaleMethod = Literal["dimension_text", "user_calibration", "user_area", "assume
 class Crop(Model):
     """Rectangle on the original normalised PNG, in pixels."""
 
-    x: Annotated[int, Field(ge=0, le=20000)]
-    y: Annotated[int, Field(ge=0, le=20000)]
-    width: Annotated[int, Field(ge=1, le=20000)]
-    height: Annotated[int, Field(ge=1, le=20000)]
+    x: Annotated[int, Field(strict=True, ge=0, le=20000)]
+    y: Annotated[int, Field(strict=True, ge=0, le=20000)]
+    width: Annotated[int, Field(strict=True, ge=1, le=20000)]
+    height: Annotated[int, Field(strict=True, ge=1, le=20000)]
 
 
 class UnitCandidate(Model):
@@ -386,6 +386,16 @@ class PlanV1(Model):
 
     @model_validator(mode="after")
     def _ids_and_refs(self) -> PlanV1:
+        if self.source:
+            boxes = [u.bbox for u in self.extraction.unit_candidates or []] if self.extraction else []
+            if self.source.crop:
+                boxes.append(self.source.crop)
+            for box in boxes:
+                if box.x + box.width > self.source.width_px or box.y + box.height > self.source.height_px:
+                    raise ValueError("crop outside image")
+        # Simplicity checks are quadratic per polygon. Bound the aggregate work too.
+        if sum(len(r.polygon) ** 2 for r in self.rooms) > 1_000_000:
+            raise ValueError("room boundaries too complex")
         seen: set[str] = set()
         for group in (self.walls, self.openings, self.rooms, self.columns, self.furniture or []):
             for item in group:

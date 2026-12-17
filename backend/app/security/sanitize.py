@@ -26,12 +26,13 @@ from pydantic import AfterValidator, BeforeValidator
 _DROP_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
 _MARKUP = str.maketrans("", "", "<>`{}\\")
 _URL = re.compile(
-    r"(?i)\b(?:https?|ftp|file|data|javascript|vbscript)\s*:\S*|\bwww\.\S+|[\w.+-]+@[\w-]+\.[\w.-]+"
+    r"(?i)\b(?:https?|ftp|file|data|javascript|vbscript)\s*:\S*|\bwww\.\S+|[\w.+-]{1,64}@[\w-]+\.[\w.-]+"
 )
 
 
 def clean_text(value: str, max_len: int) -> str:
-    text = unicodedata.normalize("NFC", value)
+    # Bound work before Unicode normalisation and e-mail matching on model output.
+    text = unicodedata.normalize("NFC", value[: max_len * 2 + 256])
     text = "".join(" " if ch in "\t\n\r\v\f" else ch for ch in text)
     text = "".join(ch for ch in text if unicodedata.category(ch) not in _DROP_CATEGORIES)
     text = text.translate(_MARKUP)

@@ -169,7 +169,7 @@ class CreditStore:
                 ).fetchone()
                 if row is not None:
                     c.execute("COMMIT")
-                    if row["account_id"] != account_id or row["feature"] != feature:
+                    if row["account_id"] != account_id or row["feature"] != feature or row["ref"] != ref:
                         raise IdempotencyConflict(idempotency_key)
                     return Reservation(
                         row["id"], row["account_id"], row["feature"], row["credits"], row["status"], True
@@ -188,6 +188,15 @@ class CreditStore:
                 if c.in_transaction:
                     c.execute("ROLLBACK")
                 raise
+
+    def refund_orphan_holds(self) -> None:
+        with self.db.conn() as c:
+            rows = c.execute(
+                "SELECT id FROM credit_reservations AS r WHERE status='held'"
+                " AND NOT EXISTS (SELECT 1 FROM jobs WHERE reservation_id=r.id)"
+            ).fetchall()
+        for row in rows:
+            self.refund(row["id"], "interrupted")
 
     def get_reservation(self, rid: str) -> dict[str, Any] | None:
         with self.db.conn() as c:

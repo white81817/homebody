@@ -117,6 +117,13 @@ def bounds_errors(raw: RawExtraction, width: int, height: int) -> list[str]:
     for i, o in enumerate(raw.openings):
         check(f"openings[{i}].a", o.a)
         check(f"openings[{i}].b", o.b)
+        if o.hinge_at:
+            check(f"openings[{i}].hinge_at", o.hinge_at)
+        if o.swing_toward:
+            check(f"openings[{i}].swing_toward", o.swing_toward)
+    for i, col in enumerate(raw.columns):
+        for pt in col.polygon:
+            check(f"columns[{i}]", pt)
     for i, r in enumerate(raw.rooms):
         check(f"rooms[{i}].label_at", r.label_at)
     for i, d in enumerate(raw.dimensions):

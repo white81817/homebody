@@ -21,7 +21,7 @@ from ..plan.validate import output_issues
 from ..vision.base import ProviderError
 from .base import ProviderOutput, ReconstructionOutput, ReconstructionRequest
 from .blender import blender_available, run_blender
-from .crosscheck import cross_check
+from .crosscheck import cross_check, glb_extents
 from .mock import DEMO_WARNING
 from .to_plan import geometry_to_plan
 
@@ -112,7 +112,7 @@ async def _store_outputs(
             candidate = base64.b64decode(parsed.glb_base64, validate=True)
         except (binascii.Error, ValueError):
             candidate = b""
-        if candidate.startswith(b"glTF"):
+        if candidate and await run_in_threadpool(glb_extents, candidate) is not None:
             glb = candidate
             await writer.put("glb", glb)
     blender = "none"
@@ -130,7 +130,7 @@ async def _store_outputs(
                 deny_network=st.blender_deny_network,
                 deny_read=[st.data_dir],
             )
-            if result.ok and result.glb:
+            if result.ok and result.glb and await run_in_threadpool(glb_extents, result.glb) is not None:
                 blender = "executed"
                 glb = result.glb  # the rendered script wins over a provider-supplied GLB
                 await writer.put("glb", result.glb)

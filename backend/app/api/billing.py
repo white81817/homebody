@@ -7,16 +7,18 @@ once, keep the ``accountToken`` and send it as ``X-Account-Token`` on AI calls.
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..billing.ledger import now_iso
 from ..billing.metering import Meter
 from ..billing.payments import CheckoutRequest, WebhookRejected
+from ..config import Settings
 from ..errors import ApiError
 from ..extraction import utc_day
 from ..security.ratelimit import client_ip
@@ -33,6 +35,15 @@ from .models import (
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["billing"])
 AccountToken = Annotated[str | None, Header()]
+
+
+def billing_return(request: Request) -> RedirectResponse:
+    """Browser navigation only. Never process a payment or reflect an arbitrary URL."""
+    orders = request.query_params.getlist("order")
+    path = "/billing/status"
+    if len(orders) == 1 and re.fullmatch(r"HB[0-9A-F]{16}", orders[0]):
+        path += "/" + orders[0]
+    return RedirectResponse(path, status_code=303, headers={"Cache-Control": "no-store"})
 
 
 def _meter(request: Request) -> Meter:
@@ -115,12 +126,29 @@ def pricing(request: Request) -> PricingResponse:
     )
 
 
+def _check_payment_environment(settings: Settings, provider: str) -> None:
+    """Never mix sandbox credits with production wallets. Stripe checkout is still a stub."""
+    if settings.production and (
+        (provider == "payuni" and settings.payuni_env != "production")
+        or (provider == "ecpay" and settings.ecpay_env != "production")
+        or provider == "stripe"
+    ):
+        raise ApiError(503, "PAYMENT_NOT_CONFIGURED", "目前未開放此金流服務。")
+
+
 @router.post("/billing/checkout", response_model=CheckoutResponse, status_code=201)
 def checkout(
     body: CheckoutRequestBody, request: Request, x_account_token: AccountToken = None
 ) -> CheckoutResponse:
     account = _account(request, x_account_token)
     meter = _meter(request)
+    if not meter.enabled:
+        raise ApiError(403, "BILLING_DISABLED", "目前未開放購買。")
+    settings = request.app.state.settings
+    if settings.production and body.provider and body.provider != settings.payment_provider:
+        raise ApiError(422, "UNKNOWN_PROVIDER", "不支援此金流服務。")
+    if not request.app.state.limits.checkout.allow(account["id"]):
+        raise ApiError(429, "RATE_LIMITED", "結帳過於頻繁，請稍後再試。", retry_after=600)
     product = meter.config.products.get(body.product_id)
     if product is None:
         raise ApiError(404, "UNKNOWN_PRODUCT", "找不到此商品。")
@@ -128,6 +156,7 @@ def checkout(
     provider = request.app.state.payments.get(provider_name)
     if provider is None:
         raise ApiError(422, "UNKNOWN_PROVIDER", "不支援此金流服務。")
+    _check_payment_environment(settings, provider_name)
     # ≤ 20 alphanumerics: valid MerTradeNo for PAYUNi and MerchantTradeNo for ECPay.
     order_id = "HB" + secrets.token_hex(8).upper()
     base = request.app.state.settings.public_base_url.rstrip("/")
@@ -185,6 +214,7 @@ async def payment_webhook(provider_name: str, request: Request) -> PlainTextResp
     provider = request.app.state.payments.get(provider_name)
     if provider is None:
         raise ApiError(404, "NOT_FOUND", "找不到資源。")
+    _check_payment_environment(request.app.state.settings, provider_name)
     body = await request.body()
     if len(body) > 64 * 1024:
         raise ApiError(413, "BODY_TOO_LARGE", "資料過大。")

@@ -44,7 +44,7 @@ def safe_members(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         raise UnsafeArchive("too many entries")
     total = 0
     for info in infos:
-        _check_name(info.filename)
+        _check_name(info.orig_filename)
         ftype = stat.S_IFMT((info.external_attr >> 16) & 0xFFFF)
         if info.create_system == 3 and ftype and ftype not in (stat.S_IFREG, stat.S_IFDIR):
             raise UnsafeArchive("symlink or special file")
@@ -77,9 +77,12 @@ def read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int = MA
 
 def json_members(data: bytes, *, max_members: int = 32, max_total: int = MAX_READ) -> Iterator[bytes]:
     """Yield the bytes of ``*.json`` members of a ZIP (in archive order), all checks applied."""
+    # ZipFile builds all ZipInfo objects before infolist() can enforce MAX_ENTRIES.
+    if data.count(zipfile.stringCentralDir) > MAX_ENTRIES:
+        raise UnsafeArchive("too many directory entries")
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
-    except (zipfile.BadZipFile, ValueError, OSError, EOFError) as e:
+    except (zipfile.BadZipFile, ValueError, OSError, EOFError, NotImplementedError) as e:
         raise UnsafeArchive("not a zip archive") from e
     with archive:
         members = [

@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams, useMatch } from 'react-router-dom'
 import { Coins, ExternalLink } from 'lucide-react'
 import { api, ApiError, message } from './lib/api'
 import type {
   AccountResponse,
   CheckoutResponse,
+  OrderResponse,
   PlanEntitlements,
   PricingResponse,
   Product,
@@ -26,12 +27,17 @@ const storageKey = 'homebody.wallet'
 export function WalletProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [wallet, setWallet] = useState<Omit<Wallet, 'refresh'>>({ enabled })
   const loading = useRef(false)
+  const returning = !!useMatch('/billing/status/:orderId?')
   const refresh = useCallback(async () => {
     if (!enabled || loading.current) return
     loading.current = true
     try {
       let token = localStorage.getItem(storageKey)
       if (!token) {
+        if (returning) {
+          setWallet({ enabled, error: '請使用結帳時的瀏覽器查看訂單。' })
+          return
+        }
         token = (await api.createAccount()).accountToken
         localStorage.setItem(storageKey, token)
       }
@@ -42,7 +48,7 @@ export function WalletProvider({ enabled, children }: { enabled: boolean; childr
     } finally {
       loading.current = false
     }
-  }, [enabled])
+  }, [enabled, returning])
   useEffect(() => {
     void refresh()
     window.addEventListener('focus', refresh)
@@ -219,6 +225,73 @@ export default function Pricing() {
             </article>
           ))}
       </div>
+    </main>
+  )
+}
+
+export function OrderStatus() {
+  const { orderId = '' } = useParams()
+  const { enabled, token, error: walletError, refresh } = useWallet()
+  const [order, setOrder] = useState<OrderResponse>()
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const valid = /^HB[0-9A-F]{16}$/.test(orderId)
+  useEffect(() => {
+    setOrder(undefined)
+    setError('')
+    if (!valid || !token) return
+    const controller = new AbortController()
+    const { signal } = controller
+    let timer: number | undefined
+    let attempts = 0
+    async function poll(walletToken: string) {
+      try {
+        const result = await api.order(orderId, walletToken, signal)
+        if (signal.aborted) return
+        if (result.id !== orderId) throw new Error()
+        setOrder(result)
+        if (result.status === 'pending' && ++attempts < 15)
+          timer = window.setTimeout(() => poll(walletToken), 3000)
+        if (result.status === 'paid') refresh()
+      } catch (e) {
+        if (!signal.aborted) setError(message(e))
+      }
+    }
+    void poll(token)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [orderId, valid, token, refresh, retry])
+  const issue = !valid ? '缺少有效的訂單編號。' : !enabled ? '目前未開放付款查詢。' : walletError || error
+  const current = order?.id === orderId ? order : undefined
+  return (
+    <main className="home">
+      <section className="card">
+        <h1>訂單狀態</h1>
+        {issue ? (
+          <p role="alert">{issue}</p>
+        ) : (
+          <p role="status">
+            {!current
+              ? '查詢訂單中…'
+              : {
+                  paid: '付款成功',
+                  failed: '付款失敗',
+                  pending: '等待付款確認，請勿重複付款。',
+                }[current.status]}
+          </p>
+        )}
+        {current && (
+          <p>
+            訂單 {current.id} · NT${number(current.amountTwd)}
+          </p>
+        )}
+        {valid && enabled && current?.status !== 'paid' && (
+          <button onClick={() => (token ? setRetry(retry + 1) : refresh())}>重新查詢</button>
+        )}{' '}
+        <Link to="/pricing">返回方案與點數</Link>
+      </section>
     </main>
   )
 }

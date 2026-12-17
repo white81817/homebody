@@ -29,9 +29,11 @@ class BodyLimitMiddleware:
             return await self.app(scope, receive, send)
         upload = scope["path"].endswith(UPLOAD_SUFFIXES)
         limit = self.upload_limit if upload else self.default_limit
+        if scope["path"].startswith("/api/payments/webhook/"):
+            limit = min(limit, 64 * 1024)
         declared = dict(scope.get("headers") or []).get(b"content-length")
         if declared is not None and (not declared.isdigit() or len(declared) > 20 or int(declared) > limit):
-            if declared.isdigit() and upload:
+            if len(declared) <= 20 and declared.isdigit() and upload:
                 return await self.app(scope, receive, send)  # handler answers with its own 413 code
             return await _reject(send)
         seen = 0

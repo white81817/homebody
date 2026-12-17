@@ -102,6 +102,8 @@ def build_walls(
     work: list[WorkWall], openings_mm: list[tuple[P, P]], warn: Warn
 ) -> tuple[list[FinalWall], list[s.Wall]]:
     rect = rectify(work, openings_mm)
+    if len(rect.walls) > s.MAX_WALLS:
+        raise ValueError("too many wall segments")
     if rect.short_dropped:
         warn("WALL_TOO_SHORT", f"已忽略 {rect.short_dropped} 段過短（< 100 mm）的牆。")
     if rect.angled:
@@ -377,7 +379,7 @@ def postprocess(
         warn(
             "COLUMN_NOT_MODELED",
             "偵測到柱子；試行版的立面與 3D 尚未扣除柱位，相關尺寸請現場確認。",
-            [c.id for c in columns],
+            [c.id for c in columns[:50]],
         )
     annotations = []
     for r in sc.readings:

@@ -13,7 +13,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header, Request, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
-from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.formparsers import MultiPartException
 
 from ..config import Settings
 from ..errors import ApiError
@@ -34,7 +34,7 @@ from ..reconstruction.media import (
 from ..reconstruction.service import capture_job, model_job
 from ..security.sanitize import clean_text
 from .models import Charge, CrossCheck, JobError, JobResponse, JobResult, Model3DRequest
-from .routes import Project, _file_response, _upload_stream, new_id, now_iso, require_project
+from .routes import Project, UploadParser, _file_response, _upload_stream, new_id, now_iso, require_project
 
 router = APIRouter(prefix="/api", tags=["jobs"])
 OptHeader = Annotated[str | None, Header()]
@@ -67,7 +67,9 @@ def job_response(request: Request, row: dict[str, Any]) -> JobResponse:
     meter = request.app.state.meter
     inp = json.loads(row["input_json"] or "{}")
     charge = None
-    if row["reservation_id"]:
+    token = request.headers.get("x-account-token")
+    wallet = meter.authenticate(token) if token and row["reservation_id"] else None
+    if wallet and wallet["id"] == row["account_id"]:
         res = meter.store.get_reservation(row["reservation_id"])
         if res:
             charge = Charge(
@@ -93,7 +95,13 @@ def job_response(request: Request, row: dict[str, Any]) -> JobResponse:
     )
 
 
-def _enqueue(
+def _enqueue(request: Request, project: dict[str, Any], **kwargs) -> JobResponse:
+    # Single-process API. Serialize admission (lookup, concurrency check, hold and insert).
+    with request.app.state.jobs.admission_lock:
+        return _enqueue_locked(request, project, **kwargs)
+
+
+def _enqueue_locked(
     request: Request,
     project: dict[str, Any],
     *,
@@ -108,45 +116,59 @@ def _enqueue(
     """Sync (runs in a worker thread): metering + spend guard + job row. Submission happens on the loop."""
     s = _settings(request)
     db, meter = request.app.state.db, request.app.state.meter
+    account = meter.require_account(account_token)
     if idempotency_key:
         existing = db.get_job_by_key(project["id"], idempotency_key)
         if existing:
+            if existing["kind"] != kind or existing["account_id"] != (account["id"] if account else None):
+                raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key 已用於其他操作。")
             return job_response(request, existing)
-    account = meter.require_account(account_token)
     if account is not None:
         meter.check_concurrency(account, len(db.active_jobs(account["id"])))
     res = meter.reserve(account, feature, idempotency_key=idempotency_key, ref=project["id"])
-    exhausted = db.reserve_usage(
-        [
-            ("recon_project", project["id"], s.project_reconstruction_limit),
-            ("recon_day", utc_day(), s.daily_reconstruction_limit),
-        ]
-    )
-    if exhausted:
-        if res is not None and not res.existing:
-            meter.refund(res, "quota")
-        if exhausted == "recon_project":
-            raise ApiError(429, "PROJECT_QUOTA", "此專案的 3D 重建次數已達上限。")
-        raise ApiError(
-            429, "DAILY_QUOTA", "今日 3D 重建額度已用完，請明天再試。", retry_after=seconds_to_utc_midnight()
+    if res is not None and res.existing:
+        raise ApiError(409, "IDEMPOTENCY_CONFLICT", "請使用新的 Idempotency-Key。")
+    try:
+        exhausted = db.reserve_usage(
+            [
+                ("recon_project", project["id"], s.project_reconstruction_limit),
+                ("recon_day", utc_day(), s.daily_reconstruction_limit),
+            ]
         )
-    now = now_iso()
-    job_id = new_id("job_")
-    row = db.create_job(
-        {
-            "id": job_id,
-            "project_id": project["id"],
-            "kind": kind,
-            "status": "queued",
-            "account_id": account["id"] if account else None,
-            "reservation_id": res.id if res else None,
-            "idempotency_key": idempotency_key,
-            "plan_version": plan_version,
-            "input_json": json.dumps(input_meta, ensure_ascii=False),
-            "created_at": now,
-            "updated_at": now,
-        }
-    )
+        if exhausted:
+            if exhausted == "deleted":
+                raise ApiError(410, "PROJECT_DELETED", "專案已刪除。")
+            if exhausted == "recon_project":
+                raise ApiError(429, "PROJECT_QUOTA", "此專案的 3D 重建次數已達上限。")
+            raise ApiError(
+                429,
+                "DAILY_QUOTA",
+                "今日 3D 重建額度已用完，請明天再試。",
+                retry_after=seconds_to_utc_midnight(),
+            )
+        now = now_iso()
+        job_id = new_id("job_")
+        row = db.create_job(
+            {
+                "id": job_id,
+                "project_id": project["id"],
+                "kind": kind,
+                "status": "queued",
+                "account_id": account["id"] if account else None,
+                "reservation_id": res.id if res else None,
+                "idempotency_key": idempotency_key,
+                "plan_version": plan_version,
+                "input_json": json.dumps(input_meta, ensure_ascii=False),
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+    except KeyError:
+        meter.refund(res, "deleted")
+        raise ApiError(410, "PROJECT_DELETED", "專案已刪除。") from None
+    except BaseException:
+        meter.refund(res, "admission_failed")
+        raise
     if row.pop("existing"):
         return job_response(request, row)
     request.state.submit = (job_id, res.id if res else None, work(job_id), project["id"])
@@ -203,7 +225,7 @@ async def create_reconstruction(
     project = await run_in_threadpool(require_project, project_id, request, x_edit_token)
     _check_enabled(s)
     request.app.state.limits.upload(request, project["id"])
-    request.app.state.limits.ai(request, project["id"], x_account_token)
+    await run_in_threadpool(request.app.state.limits.ai, request, project["id"], x_account_token)
     ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if ctype != "multipart/form-data":
         raise ApiError(415, "UNSUPPORTED_TYPE", "請以 multipart/form-data 的 files 欄位上傳照片或影片。")
@@ -212,9 +234,7 @@ async def create_reconstruction(
         400, "INVALID_UPLOAD", f"請上傳 1–{s.recon_max_images} 張照片，或 1 段影片（files 欄位）。"
     )
     try:
-        form = await MultiPartParser(
-            request.headers, stream, max_files=s.recon_max_images, max_fields=4
-        ).parse()
+        form = await UploadParser(request.headers, stream, max_files=s.recon_max_images, max_fields=4).parse()
     except (MultiPartException, ValueError) as exc:
         raise too_many from exc
     try:
@@ -237,6 +257,7 @@ async def create_reconstruction(
             ffprobe_bin=s.ffprobe_bin,
             max_seconds=s.recon_max_video_seconds,
             count=s.recon_video_frames,
+            deny_read=[s.data_dir],
             max_pixels=s.max_image_pixels,
             max_edge=s.recon_frame_edge,
         )
@@ -290,7 +311,7 @@ async def create_model3d(
     s = _settings(request)
     project = await run_in_threadpool(require_project, project_id, request, x_edit_token)
     _check_enabled(s)
-    request.app.state.limits.ai(request, project["id"], x_account_token)
+    await run_in_threadpool(request.app.state.limits.ai, request, project["id"], x_account_token)
     body = body or Model3DRequest()
     if body.plan is not None and body.plan.id != project["id"]:
         raise ApiError(422, "PLAN_ID_MISMATCH", "平面資料與專案不符。")
@@ -307,7 +328,13 @@ async def create_model3d(
             )
     plan_version = None if body.plan is not None else project["version"]
     frames = []
-    if body.use_image and project["image_id"]:
+    if body.use_image and project["image_id"] and plan.source:
+        if (plan.source.image_id, plan.source.width_px, plan.source.height_px) != (
+            project["image_id"],
+            project["image_width"],
+            project["image_height"],
+        ):
+            raise ApiError(409, "IMAGE_CHANGED", "底圖已更換，請重新辨識或關閉附圖。")
         png = await run_in_threadpool(
             request.app.state.storage.get, project["id"], f"{project['image_id']}.png"
         )

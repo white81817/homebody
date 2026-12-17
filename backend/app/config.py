@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Literal
 
@@ -147,7 +148,15 @@ class Settings(BaseSettings):
     @property
     def blender_allowed(self) -> bool:
         """Model-generated Blender code runs only in dev, or in production behind a declared sandbox."""
-        return self.blender_bin is not None and (not self.production or self.blender_sandbox is not None)
+        if self.blender_bin is None:
+            return False
+        if self.blender_sandbox == "sandbox-exec":
+            return (
+                sys.platform == "darwin"
+                and self.blender_deny_network
+                and Path("/usr/bin/sandbox-exec").is_file()
+            )
+        return not self.production or self.blender_sandbox in ("container", "microvm")
 
     def production_problems(self) -> list[str]:
         """Hard misconfigurations that must stop a production start."""

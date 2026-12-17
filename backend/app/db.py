@@ -3,7 +3,7 @@
 Tables
 - catalog           furniture records with stable source identity
 - projects          one row per project; plan JSON + optimistic version
-- extraction_cache  raw provider output keyed by (pixel sha, provider, model, prompt)
+- extraction_cache  raw provider output keyed by (project, pixel sha, provider, model, prompt)
 - usage_counters    persistent spend counters (survive restarts)
 - jobs, assets      async reconstruction / 3D model jobs and their stored files
 - accounts, credit_ledger (append-only), credit_reservations, payment_orders,
@@ -171,7 +171,9 @@ ACTIVE_JOB_STATES = ("queued", "running")
 class Database:
     def __init__(self, path: Path):
         self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.touch(mode=0o600, exist_ok=True)
+        path.chmod(0o600)
         with self.conn() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
@@ -251,18 +253,64 @@ class Database:
             c.execute("COMMIT")
         return row["image_id"]
 
-    def set_raw(self, pid: str, image_sha: str, raw_json: str) -> bool:
-        """Store observations only if the image hasn't changed meanwhile."""
-        with self.conn() as c:
-            cur = c.execute(
-                "UPDATE projects SET raw_json = ? WHERE id = ? AND image_sha256 = ?",
-                (raw_json, pid, image_sha),
-            )
-        return cur.rowcount == 1
-
-    def delete_project(self, pid: str) -> bool:
+    def publish_extraction(
+        self,
+        pid: str,
+        image_sha: str,
+        record: str,
+        key: str,
+        provider: str,
+        model: str,
+        local_raw: str,
+        now: str,
+        reservation_id: str | None,
+    ) -> bool | None:
+        """Publish only usable results. The first successful waiter pays once.
+        Return True for a cache hit, None for a deleted or replaced image.
+        """
         with self.conn() as c:
             c.execute("BEGIN IMMEDIATE")
+            cur = c.execute(
+                "UPDATE projects SET raw_json = ? WHERE id = ? AND image_sha256 = ?",
+                (record, pid, image_sha),
+            )
+            if cur.rowcount != 1:
+                c.execute("ROLLBACK")
+                return None
+            cached = (
+                c.execute(
+                    "INSERT INTO extraction_cache (key, project_id, provider, model, raw_json, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING",
+                    (key, pid, provider, model, local_raw, now),
+                ).rowcount
+                == 0
+            )
+            if not cached and reservation_id is not None:
+                settled = c.execute(
+                    "UPDATE credit_reservations SET status='committed', settled_at=?"
+                    " WHERE id=? AND ref=? AND status='held' AND feature='floorplan_extract'",
+                    (now, reservation_id, pid),
+                )
+                if settled.rowcount != 1:
+                    raise RuntimeError("Missing extraction reservation")
+            c.execute("COMMIT")
+            return cached
+
+    def delete_project(self, pid: str, *, inactive_before: tuple[str, str] | None = None) -> bool:
+        with self.conn() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if inactive_before is not None:
+                # Recheck in the delete transaction: the selection may be stale.
+                eligible = c.execute(
+                    "SELECT 1 FROM projects WHERE id=? AND MAX(updated_at, COALESCE(last_access_at,''))"
+                    " < CASE WHEN account_id IS NULL THEN ? ELSE ? END"
+                    " AND NOT EXISTS (SELECT 1 FROM jobs WHERE project_id=?"
+                    " AND status IN ('queued','running'))",
+                    (pid, *inactive_before, pid),
+                ).fetchone()
+                if not eligible:
+                    c.execute("ROLLBACK")
+                    return False
             cur = c.execute("DELETE FROM projects WHERE id = ?", (pid,))
             c.execute("DELETE FROM extraction_cache WHERE project_id = ?", (pid,))
             c.execute(
@@ -282,16 +330,6 @@ class Database:
             row = c.execute("SELECT raw_json FROM extraction_cache WHERE key = ?", (key,)).fetchone()
         return row["raw_json"] if row else None
 
-    def cache_put(
-        self, key: str, project_id: str, provider: str, model: str, raw_json: str, now: str
-    ) -> None:
-        with self.conn() as c:
-            c.execute(
-                "INSERT OR REPLACE INTO extraction_cache (key, project_id, provider, model,"
-                " raw_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (key, project_id, provider, model, raw_json, now),
-            )
-
     # --- spend counters ----------------------------------------------------
     def reserve_extraction(
         self, project_id: str, day: str, project_limit: int, daily_limit: int
@@ -308,10 +346,16 @@ class Database:
             c.execute("BEGIN IMMEDIATE")
             try:
                 for scope, key, limit in limits:
+                    if (
+                        scope in ("project", "recon_project")
+                        and not c.execute("SELECT 1 FROM projects WHERE id=?", (key,)).fetchone()
+                    ):
+                        c.execute("ROLLBACK")
+                        return "deleted"
                     row = c.execute(
                         "SELECT count FROM usage_counters WHERE scope = ? AND key = ?", (scope, key)
                     ).fetchone()
-                    if row and row["count"] >= limit:
+                    if limit <= 0 or (row and row["count"] >= limit):
                         c.execute("ROLLBACK")
                         return scope
                 for scope, key, _ in limits:
@@ -340,6 +384,9 @@ class Database:
         cols = ", ".join(job)
         marks = ", ".join("?" for _ in job)
         with self.conn() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute("SELECT 1 FROM projects WHERE id=?", (job["project_id"],)).fetchone():
+                raise KeyError("project deleted")
             try:
                 c.execute(f"INSERT INTO jobs ({cols}) VALUES ({marks})", tuple(job.values()))
             except sqlite3.IntegrityError:
@@ -351,6 +398,7 @@ class Database:
                     raise
                 return {**dict(row), "existing": True}
             row = c.execute("SELECT * FROM jobs WHERE id = ?", (job["id"],)).fetchone()
+            c.execute("COMMIT")
         return {**dict(row), "existing": False}
 
     def get_job(self, project_id: str, job_id: str) -> dict[str, Any] | None:
@@ -390,6 +438,30 @@ class Database:
         with self.conn() as c:
             return c.execute(sql, args).rowcount == 1
 
+    def complete_job(self, job_id: str, rid: str | None, result_json: str, now: str) -> bool:
+        """Publish a completed job and settle its exact hold in the same transaction."""
+        with self.conn() as c:
+            c.execute("BEGIN IMMEDIATE")
+            updated = c.execute(
+                "UPDATE jobs SET status='succeeded', result_json=?, updated_at=?"
+                " WHERE id=? AND status='running' AND reservation_id IS ?",
+                (result_json, now, job_id, rid),
+            )
+            if updated.rowcount != 1:
+                c.execute("ROLLBACK")
+                return False
+            if rid is not None:
+                settled = c.execute(
+                    "UPDATE credit_reservations SET status='committed', settled_at=?"
+                    " WHERE id=? AND status='held' AND ref=(SELECT project_id FROM jobs WHERE id=?)",
+                    (now, rid, job_id),
+                )
+                if settled.rowcount != 1:
+                    c.execute("ROLLBACK")
+                    raise RuntimeError("Missing job reservation")
+            c.execute("COMMIT")
+            return True
+
     def active_jobs(self, account_id: str | None = None) -> list[dict[str, Any]]:
         sql = "SELECT * FROM jobs WHERE status IN ('queued', 'running')"
         args: tuple = ()
@@ -404,7 +476,9 @@ class Database:
         cols = ", ".join(asset)
         with self.conn() as c:
             c.execute(
-                f"INSERT INTO assets ({cols}) VALUES ({', '.join('?' for _ in asset)})", tuple(asset.values())
+                f"INSERT INTO assets ({cols}) SELECT {', '.join('?' for _ in asset)}"
+                " WHERE EXISTS (SELECT 1 FROM projects WHERE id=?)",
+                (*asset.values(), asset["project_id"]),
             )
 
     def get_asset(self, project_id: str, asset_id: str) -> dict[str, Any] | None:
@@ -431,7 +505,8 @@ class Database:
                 "SELECT id FROM projects WHERE"
                 " MAX(updated_at, COALESCE(last_access_at, '')) <"
                 " CASE WHEN account_id IS NULL THEN ? ELSE ? END"
-                " ORDER BY updated_at LIMIT ?",
+                " AND NOT EXISTS (SELECT 1 FROM jobs WHERE project_id=projects.id"
+                " AND status IN ('queued', 'running')) ORDER BY updated_at LIMIT ?",
                 (anonymous_before, owned_before, limit),
             ).fetchall()
         return [r["id"] for r in rows]

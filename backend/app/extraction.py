@@ -51,16 +51,20 @@ class ExtractionService:
     def cache_key(self, sha: str) -> str:
         return f"{sha}:{self.provider.name}:{self.provider.model}:{PROMPT_VERSION}"
 
-    async def get_raw(self, project_id: str, image: PreparedImage) -> tuple[RawExtraction, bool]:
+    async def get_raw(
+        self, project_id: str, image: PreparedImage, *, cache_only: bool = False
+    ) -> tuple[RawExtraction, bool]:
         if not self.settings.extraction_enabled:
             raise ApiError(503, "EXTRACTION_DISABLED", "影像辨識暫停服務中，您仍可手動繪製與編輯平面。")
-        key = self.cache_key(image.sha256)
+        key = f"{project_id}:{self.cache_key(image.sha256)}"
         cached = await run_in_threadpool(self.db.cache_get, key)
         if cached is not None:
             return RawExtraction.model_validate_json(cached), True
+        if cache_only:
+            raise ApiError(409, "IDEMPOTENCY_CONFLICT", "請使用新的 Idempotency-Key。")
         task = self._inflight.get(key)
         if task is None:
-            task = asyncio.create_task(self._run(project_id, image, key))
+            task = asyncio.create_task(self._run(project_id, image))
             self._inflight[key] = task
 
             def _done(t: asyncio.Task, key: str = key) -> None:
@@ -79,6 +83,8 @@ class ExtractionService:
             self.settings.project_extraction_limit,
             self.settings.daily_extraction_limit,
         )
+        if exhausted == "deleted":
+            raise ApiError(410, "PROJECT_DELETED", "專案已刪除。")
         if exhausted == "project":
             raise ApiError(429, "PROJECT_QUOTA", "此專案的自動辨識次數已達上限，請手動調整平面。")
         if exhausted == "day":
@@ -89,7 +95,7 @@ class ExtractionService:
                 retry_after=seconds_to_utc_midnight(),
             )
 
-    async def _run(self, project_id: str, image: PreparedImage, key: str) -> RawExtraction:
+    async def _run(self, project_id: str, image: PreparedImage) -> RawExtraction:
         s = self.settings
         loop = asyncio.get_running_loop()
         deadline = loop.time() + s.extraction_timeout_s
@@ -121,15 +127,6 @@ class ExtractionService:
                                 for err in e.errors()[:20]
                             ]
                         if not errors:
-                            await run_in_threadpool(
-                                self.db.cache_put,
-                                key,
-                                project_id,
-                                self.provider.name,
-                                self.provider.model,
-                                raw.model_dump_json(),
-                                dt.datetime.now(dt.UTC).isoformat(),
-                            )
                             return raw
                         log.info(
                             "extraction attempt %d failed validation (%d errors)", attempt + 1, len(errors)

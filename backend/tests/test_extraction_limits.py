@@ -140,9 +140,10 @@ def test_deadline_times_out(tmp_path) -> None:
 
 
 @pytest.mark.anyio
-async def test_duplicate_clicks_share_one_provider_call(tmp_path) -> None:
+@pytest.mark.parametrize("billing", [False, True])
+async def test_duplicate_clicks_share_one_provider_call(tmp_path, billing) -> None:
     fake = CountingProvider(delay_s=0.2)
-    app = create_app(make_settings(tmp_path), provider=fake)
+    app = create_app(make_settings(tmp_path, billing_enabled=billing, signup_credits=500), provider=fake)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
@@ -156,7 +157,13 @@ async def test_duplicate_clicks_share_one_provider_call(tmp_path) -> None:
                 content=SAMPLE_PNG.read_bytes(),
                 headers={**h, "Content-Type": "image/png"},
             )
+            if billing:
+                h["X-Account-Token"] = (await c.post("/api/accounts")).json()["accountToken"]
             rs = await asyncio.gather(*[c.post(f"/api/projects/{pid}/extract", headers=h) for _ in range(5)])
+            if billing:
+                statuses = [r.json()["charge"]["status"] for r in rs]
+                assert statuses.count("committed") == 1
+                assert statuses.count("refunded") == 4
     assert [r.status_code for r in rs] == [200] * 5
     assert fake.calls == 1
 

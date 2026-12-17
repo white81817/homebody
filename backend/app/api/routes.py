@@ -19,13 +19,14 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from ..billing.ledger import Reservation
 from ..config import Settings
 from ..db import Database
 from ..errors import ApiError
 from ..extraction import ExtractionService
 from ..images import ALLOWED_CONTENT_TYPES, PreparedImage, crop_image, normalize_image
 from ..plan.postprocess import Calibration, postprocess
-from ..plan.schema import SCHEMA_ID, Crop, PlanV1, empty_plan
+from ..plan.schema import MAX_COORD, SCHEMA_ID, Crop, PlanV1, empty_plan
 from ..plan.validate import output_issues
 from ..reconstruction.blender import blender_available
 from ..reconstruction.media import ffmpeg_available
@@ -195,8 +196,11 @@ def create_project(
     x_account_token: Annotated[str | None, Header()] = None,
 ) -> CreateProjectResponse:
     s: Settings = request.app.state.settings
+    if s.access_code is not None and not request.app.state.limits.invite.allow(client_ip(request)):
+        raise ApiError(429, "RATE_LIMITED", "邀請碼嘗試過於頻繁。", retry_after=600)
     if s.access_code is not None and not (
-        x_access_code and hmac.compare_digest(x_access_code, s.access_code.get_secret_value())
+        x_access_code
+        and hmac.compare_digest(x_access_code.encode(), s.access_code.get_secret_value().encode())
     ):
         raise ApiError(403, "ACCESS_CODE_REQUIRED", "需要有效的邀請碼才能建立專案。")
     if not request.app.state.limits.create_project.allow("ip:" + client_ip(request)):
@@ -366,6 +370,25 @@ def _file_response(request: Request, project: dict[str, Any], file_id: str, name
 # --- bounded uploads ------------------------------------------------------
 
 
+class UploadParser(MultiPartParser):
+    """Starlette's field size limit does not cover accumulating multipart headers."""
+
+    header_bytes = 0
+
+    def _count(self, size: int) -> None:
+        self.header_bytes += size
+        if self.header_bytes > 64 * 1024:
+            raise MultiPartException("headers too large")
+
+    def on_header_field(self, data, start, end):
+        self._count(end - start + 1)
+        super().on_header_field(data, start, end)
+
+    def on_header_value(self, data, start, end):
+        self._count(end - start)
+        super().on_header_value(data, start, end)
+
+
 async def _upload_stream(request: Request, s: Settings, limit: int | None = None):
     limit = s.max_upload_bytes if limit is None else limit
     declared = request.headers.get("content-length")
@@ -384,7 +407,7 @@ async def _upload_bytes(request: Request, s: Settings, *, multipart: bool = Fals
     stream = _upload_stream(request, s)
     if multipart:
         try:
-            form = await MultiPartParser(request.headers, stream, max_files=1, max_fields=0).parse()
+            form = await UploadParser(request.headers, stream, max_files=1, max_fields=0).parse()
         except (MultiPartException, ValueError) as exc:
             raise ApiError(400, "INVALID_UPLOAD", "請以 file 欄位上傳單一掃描檔案。") from exc
         try:
@@ -524,8 +547,23 @@ async def extract(
         stored = None
     wants_replay = body.calibration is not None or body.units is not None
 
+    calibration = None
+    if body.calibration is not None:
+        c = body.calibration
+        if any(
+            not (0 <= p.x <= project["image_width"] and 0 <= p.y <= project["image_height"])
+            for p in (c.a, c.b)
+        ):
+            raise ApiError(422, "INVALID_CALIBRATION", "校正點超出底圖。")
+        span = ((c.a.x - c.b.x) ** 2 + (c.a.y - c.b.y) ** 2) ** 0.5
+        if span < 20:
+            raise ApiError(422, "CALIBRATION_TOO_SHORT", "校正的兩點距離太近，請選擇較長的已知尺寸。")
+        if max(project["image_width"], project["image_height"]) * c.length_mm > MAX_COORD * span:
+            raise ApiError(422, "INVALID_CALIBRATION", "校正比例超出平面範圍。")
+        calibration = Calibration(a=(c.a.x, c.a.y), b=(c.b.x, c.b.y), length_mm=c.length_mm)
     cached = replayed = False
-    charge: Charge | None = None
+    res = None
+    charge = None
     crop = body.crop
     stored_crop = Crop.model_validate(stored["crop"]) if stored and stored.get("crop") else None
     if wants_replay and stored and (crop is None or crop == stored_crop):
@@ -535,6 +573,7 @@ async def extract(
         origin = tuple(stored["originPx"])
         replayed = True
     else:
+        await run_in_threadpool(request.app.state.limits.ai, request, project["id"], x_account_token)
         png = await run_in_threadpool(
             request.app.state.storage.get, project["id"], f"{project['image_id']}.png"
         )
@@ -543,54 +582,77 @@ async def extract(
         )
         if crop:
             image = await run_in_threadpool(crop_image, image, crop)
-        raw, cached, charge = await _metered_raw(
+        raw, cached, res = await _metered_raw(
             request, service, project, image, x_account_token, idempotency_key
         )
         provider_name, model = service.provider.name, service.provider.model
-        if crop:
-            raw = translate(raw, crop.x, crop.y)
+        local_raw = raw
         origin = tuple(stored["originPx"]) if stored and crop == stored_crop else None
 
-    current = PlanV1.model_validate_json(project["plan_json"])
-    calibration = None
-    if body.calibration is not None:
-        c = body.calibration
-        if ((c.a.x - c.b.x) ** 2 + (c.a.y - c.b.y) ** 2) ** 0.5 < 20:
-            raise ApiError(422, "CALIBRATION_TOO_SHORT", "校正的兩點距離太近，請選擇較長的已知尺寸。")
-        calibration = Calibration(a=(c.a.x, c.a.y), b=(c.b.x, c.b.y), length_mm=c.length_mm)
-    now = now_iso()
-    result = await run_in_threadpool(
-        lambda: postprocess(
-            raw,
-            crop=crop,
-            image_width=project["image_width"],
-            image_height=project["image_height"],
-            image_id=project["image_id"],
-            image_sha256=sha,
-            provider=provider_name,
-            model=model,
-            prompt_version=PROMPT_VERSION,
-            plan_id=project["id"],
-            name=project["name"],
-            created_at=current.meta.created_at,
-            now=now,
-            defaults=current.defaults,
-            calibration=calibration,
-            units=body.units,
-            origin_px=origin,  # type: ignore[arg-type]
+    meter = request.app.state.meter
+    try:
+        if crop and not replayed:
+            raw = translate(raw, crop.x, crop.y)
+        current = PlanV1.model_validate_json(project["plan_json"])
+        now = now_iso()
+        result = await run_in_threadpool(
+            lambda: postprocess(
+                raw,
+                crop=crop,
+                image_width=project["image_width"],
+                image_height=project["image_height"],
+                image_id=project["image_id"],
+                image_sha256=sha,
+                provider=provider_name,
+                model=model,
+                prompt_version=PROMPT_VERSION,
+                plan_id=project["id"],
+                name=project["name"],
+                created_at=current.meta.created_at,
+                now=now,
+                defaults=current.defaults,
+                calibration=calibration,
+                units=body.units,
+                origin_px=origin,  # type: ignore[arg-type]
+            )
         )
-    )
-    if not replayed:
-        record = {
-            "imageSha256": sha,
-            "provider": provider_name,
-            "model": model,
-            "promptVersion": PROMPT_VERSION,
-            "originPx": list(result.origin_px),
-            "crop": crop.model_dump() if crop else None,
-            "raw": raw.model_dump(mode="json"),
-        }
-        await run_in_threadpool(db.set_raw, project["id"], sha, json.dumps(record))
+        if not replayed:
+            record = {
+                "imageSha256": sha,
+                "provider": provider_name,
+                "model": model,
+                "promptVersion": PROMPT_VERSION,
+                "originPx": list(result.origin_px),
+                "crop": crop.model_dump() if crop else None,
+                "raw": raw.model_dump(mode="json"),
+            }
+            published = await run_in_threadpool(
+                db.publish_extraction,
+                project["id"],
+                sha,
+                json.dumps(record),
+                f"{project['id']}:{service.cache_key(image.sha256)}",
+                provider_name,
+                model,
+                local_raw.model_dump_json(),
+                now,
+                res.id if res else None,
+            )
+            if published is None:
+                raise ApiError(409, "IMAGE_CHANGED", "底圖已更換或專案已刪除。")
+            cached = published
+    except (ValueError, ArithmeticError):
+        meter.refund(res, "invalid_geometry")
+        raise ApiError(422, "INVALID_GEOMETRY", "無法套用平面尺寸，請檢查比例與裁切範圍。") from None
+    except BaseException:
+        meter.refund(res, "failed")
+        raise
+    if res is not None:
+        if cached:
+            await run_in_threadpool(meter.refund, res, "cache_hit")
+        status = "refunded" if cached else "committed"
+        balance = await run_in_threadpool(meter.store.balance, res.account_id)
+        charge = Charge(feature=res.feature, credits=res.credits, status=status, balance=balance)
     plan = result.plan
     assert plan.extraction is not None
     return ExtractResponse(
@@ -611,18 +673,22 @@ async def _metered_raw(
     image: PreparedImage,
     account_token: str | None,
     idempotency_key: str | None,
-) -> tuple[RawExtraction, bool, Charge | None]:
+) -> tuple[RawExtraction, bool, Reservation | None]:
     """Credits: reserve before the spend guard, refund on failure or cache hit, else commit."""
     meter = request.app.state.meter
     if not request.app.state.settings.extraction_enabled:
         raise ApiError(503, "EXTRACTION_DISABLED", "影像辨識暫停服務中，您仍可手動繪製與編輯平面。")
-    request.app.state.limits.ai(request, project["id"], account_token)
     account = await run_in_threadpool(meter.require_account, account_token)
     res = await run_in_threadpool(
         meter.reserve, account, "floorplan_extract", idempotency_key=idempotency_key, ref=project["id"]
     )
-    if res is not None and res.existing and res.status != "held":
-        res = None  # this idempotency key was already settled: never charge twice
+    if res is not None and res.existing:
+        # A retry can read this project's cached pixels, never trigger another paid call
+        # or settle a concurrent request's hold.
+        if res.status == "held":
+            raise ApiError(409, "IDEMPOTENCY_CONFLICT", "辨識進行中，請稍後再試。")
+        raw, cached = await service.get_raw(project["id"], image, cache_only=True)
+        return raw, cached, None
     try:
         raw, cached = await service.get_raw(project["id"], image)
     except BaseException:
@@ -635,12 +701,4 @@ async def _metered_raw(
         account_id=res.account_id if res else None,
         cached=cached,
     )
-    if res is None:
-        return raw, cached, None
-    if cached:
-        await run_in_threadpool(meter.refund, res, "cache_hit")
-    else:
-        await run_in_threadpool(meter.commit, res)
-    status = "refunded" if cached else "committed"
-    balance = await run_in_threadpool(meter.store.balance, res.account_id)
-    return raw, cached, Charge(feature=res.feature, credits=res.credits, status=status, balance=balance)
+    return raw, cached, res

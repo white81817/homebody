@@ -48,7 +48,7 @@ def glb_extents(data: bytes) -> tuple[int, int, int] | None:
     except Exception:
         return None
     pts = tris.reshape(-1, 3)
-    if not len(pts) or not np.isfinite(pts).all():
+    if not len(pts) or not np.isfinite(pts).all() or np.abs(pts).max() > 1000:
         return None
     ext = (pts.max(axis=0) - pts.min(axis=0)) * 1000
     return round(float(ext[0])), round(float(ext[2])), round(float(ext[1]))

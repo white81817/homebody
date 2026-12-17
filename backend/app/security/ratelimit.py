@@ -8,6 +8,7 @@ so ``request.client.host`` is the real client address.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections import deque
 
@@ -20,12 +21,13 @@ MAX_KEYS = 100_000
 
 class RateLimiter:
     def __init__(self, limit: int, window_s: float):
+        self._lock = threading.Lock()
         self.limit, self.window = limit, window_s
         self.hits: dict[str, deque[float]] = {}
         self._last_prune = time.monotonic()
 
     def _prune(self, now: float) -> None:
-        if now - self._last_prune < self.window and len(self.hits) < MAX_KEYS:
+        if now - self._last_prune < min(self.window, 60):
             return
         self._last_prune = now
         for key in [k for k, q in self.hits.items() if not q or now - q[-1] > self.window]:
@@ -34,8 +36,13 @@ class RateLimiter:
     def allow(self, key: str, now: float | None = None) -> bool:
         if self.limit <= 0:
             return True  # 0 disables the limit
-        now = time.monotonic() if now is None else now
+        with self._lock:
+            return self._allow(key, time.monotonic() if now is None else now)
+
+    def _allow(self, key: str, now: float) -> bool:
         self._prune(now)
+        if key not in self.hits and len(self.hits) >= MAX_KEYS:
+            return False
         q = self.hits.setdefault(key, deque())
         while q and now - q[0] > self.window:
             q.popleft()
@@ -54,6 +61,8 @@ class Limits:
 
     def __init__(self, settings):
         s = settings
+        self.checkout = RateLimiter(30, 3600)
+        self.invite = RateLimiter(60, 3600)
         self.create_project = RateLimiter(s.create_projects_per_hour_per_ip, 3600)
         self.create_account = RateLimiter(s.create_accounts_per_hour_per_ip, 3600)
         self.upload_ip = RateLimiter(s.upload_rate_per_hour_per_ip, 3600)
@@ -73,12 +82,9 @@ class Limits:
             raise self._deny("上傳過於頻繁，請稍後再試。")
 
     def ai(self, request: Request, project_id: str, account_token: str | None) -> None:
-        """Checked before any credit reservation or provider call.
-
-        The account key is the token's account id prefix (``acct_…``); an invalid
-        token still consumes the slot, and is rejected later by the meter.
-        """
-        account_id = (account_token or "").partition(".")[0][:60]
+        """Charge only authenticated wallets' buckets. Called in the worker pool."""
+        account = request.app.state.meter.require_account(account_token)
+        account_id = account["id"] if account else None
         if (
             not self.ai_ip.allow("ip:" + client_ip(request))
             or not self.ai_project.allow("project:" + project_id)

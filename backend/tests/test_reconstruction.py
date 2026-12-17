@@ -305,6 +305,7 @@ def test_failed_and_invalid_jobs_refund_credits(tmp_path) -> None:
         job = client.post(url, headers={**h, **ah}, files=files(photo(1))).json()
         assert job["charge"]["credits"] == 150 and job["charge"]["status"] == "held"
         assert job["charge"]["balance"] == 520 - 150
+        h = {**h, **ah}
         job = wait_job(client, pid, h, job["id"])
         assert job["status"] == "failed" and job["error"]["code"] == "PROVIDER_UNAVAILABLE"
         assert job["charge"]["status"] == "refunded" and job["charge"]["balance"] == 520

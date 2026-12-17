@@ -58,6 +58,12 @@ def glb_triangles(data: bytes) -> np.ndarray:
         or doc.get("extensionsRequired")
     ):
         raise ValueError("unsupported GLB")
+    # Generated models can also reach the browser. Bound ancillary accessors
+    # even when the slice reader only consumes positions and indices.
+    if sum(_uint(a["count"]) for a in doc["accessors"]) > MAX_ELEMENTS * 8:
+        raise ValueError("too many accessor elements")
+    if any("uri" in image for image in doc.get("images", [])):
+        raise ValueError("external texture")
     budget = MAX_ELEMENTS * 2
 
     def read(index, *, positions=False):

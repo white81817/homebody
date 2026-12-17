@@ -205,6 +205,7 @@ def _quantize(p: P) -> tuple[int, int]:
 def _split(
     walls: list[tuple[tuple[int, int], tuple[int, int], int, str, bool]],
 ) -> list[tuple[tuple[int, int], tuple[int, int], int, str, bool]]:
+    cuts = 0
     pts: list[list[tuple[int, int]]] = [[] for _ in walls]
     for i in range(len(walls)):
         a, b = walls[i][0], walls[i][1]
@@ -213,6 +214,9 @@ def _split(
             x = segment_intersection(a, b, c, d, eps=1e-9)
             if x is None:
                 continue
+            cuts += 1
+            if cuts > 10000:
+                raise ValueError("too many wall intersections")
             q = (round(x[0]), round(x[1]))
             if q not in (a, b):
                 pts[i].append(q)

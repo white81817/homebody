@@ -58,7 +58,12 @@ def install(app: FastAPI) -> None:
     @app.middleware("http")
     async def request_id(request: Request, call_next):
         request.state.request_id = uuid.uuid4().hex
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            # Avoid server traceback logging of validation inputs, upstream text or local paths.
+            log.error("unhandled %s (request %s)", type(exc).__name__, _rid(request))
+            response = error_response(request, 500, "INTERNAL", "系統發生錯誤，請稍後再試。")
         response.headers["X-Request-Id"] = request.state.request_id
         return response
 
@@ -79,10 +84,8 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
-        details = [
-            {"loc": [str(p) for p in e.get("loc", ())], "msg": e.get("msg", ""), "type": e.get("type")}
-            for e in exc.errors()[:50]
-        ]
+        # Extra field names and validator messages can contain arbitrary request text.
+        details = [{"type": e.get("type")} for e in exc.errors()[:50]]
         return error_response(
             request, 422, "VALIDATION_ERROR", "資料格式不正確。", extra={"details": details}
         )
@@ -99,5 +102,5 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
-        log.exception("unhandled error (request %s)", _rid(request))
+        log.error("unhandled %s (request %s)", type(exc).__name__, _rid(request))
         return error_response(request, 500, "INTERNAL", "系統發生錯誤，請稍後再試。")

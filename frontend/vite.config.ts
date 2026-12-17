@@ -12,9 +12,14 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    fs: { allow: [__dirname, path.resolve(__dirname, '../backend/fixtures/sample_2r2l.png')] },
+    fs: {
+      allow: [__dirname, path.resolve(__dirname, '../backend/fixtures/sample_2r2l.png')],
+    },
     // Dev: the SPA runs on Vite, /api is proxied to uvicorn (backend/README).
-    proxy: { '/api': { target: backend, changeOrigin: true } },
+    proxy: {
+      '/billing/return': { target: backend, changeOrigin: true },
+      '/api': { target: backend, changeOrigin: true },
+    },
   },
   build: {
     chunkSizeWarningLimit: 900,
@@ -22,10 +27,13 @@ export default defineConfig({
       output: {
         // three.js + r3f only load with the 3D route (React.lazy); keep them in their own chunk.
         manualChunks(id) {
-          if (/node_modules\/(three|@react-three|three-stdlib|troika|camera-controls|maath|meshline)/.test(id)) {
+          if (
+            /node_modules\/(three|@react-three|three-stdlib|troika|camera-controls|maath|meshline)/.test(id)
+          ) {
             return 'three'
           }
-          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return 'react'
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id))
+            return 'react'
           return undefined
         },
       },

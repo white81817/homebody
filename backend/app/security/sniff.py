@@ -3,9 +3,7 @@ trusted for the decision about which parser runs."""
 
 from __future__ import annotations
 
-import re
-
-_OBJ_LINE = re.compile(rb"^\s*(#.*|(v|vn|vt|vp|f|l|o|g|s|mtllib|usemtl)(\s.*)?)?\s*$")
+_OBJ_KEYWORDS = frozenset(b"v vn vt vp f l o g s mtllib usemtl".split())
 
 
 def sniff(data: bytes) -> str | None:
@@ -57,5 +55,6 @@ def looks_like_obj(data: bytes, sample_lines: int = 200) -> bool:
     if len(sample) == 256 * 1024 and lines:
         lines = lines[:-1]  # last line may be truncated
     return any(line.lstrip().startswith(b"v ") for line in lines) and all(
-        _OBJ_LINE.match(line) for line in lines
+        not line.strip() or line.lstrip().startswith(b"#") or line.split(None, 1)[0] in _OBJ_KEYWORDS
+        for line in lines
     )

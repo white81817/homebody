@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import Pricing, { Balance, WalletProvider, hostedCheckout } from './Billing'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import Pricing, { Balance, WalletProvider, hostedCheckout, OrderStatus } from './Billing'
 import Capture from './Capture'
 import { api } from './lib/api'
 import type { CheckoutResponse, PricingResponse, ReconstructionConfig } from './lib/plan/types.gen'
@@ -32,7 +32,15 @@ const pricing: PricingResponse = {
       features: ['photo_to_3d', 'video_to_3d'],
     },
   ],
-  products: [{ id: 'pack', nameZh: '200 點', credits: 200, amountTwd: 188, kind: 'credits' }],
+  products: [
+    {
+      id: 'pack',
+      nameZh: '200 點',
+      credits: 200,
+      amountTwd: 188,
+      kind: 'credits',
+    },
+  ],
 }
 const checkout: CheckoutResponse = {
   actionUrl: 'https://example.invalid/checkout',
@@ -43,9 +51,12 @@ const checkout: CheckoutResponse = {
   amountTwd: 188,
 }
 function mockWallet() {
-  const create = vi
-    .spyOn(api, 'createAccount')
-    .mockResolvedValue({ accountToken: 'wallet', id: '1', plan: 'free', balance: 80 })
+  const create = vi.spyOn(api, 'createAccount').mockResolvedValue({
+    accountToken: 'wallet',
+    id: '1',
+    plan: 'free',
+    balance: 80,
+  })
   vi.spyOn(api, 'account').mockResolvedValue({
     id: '1',
     plan: 'free',
@@ -58,7 +69,10 @@ function mockWallet() {
 }
 it('renders public pricing with billing disabled and does not create an account', async () => {
   const create = mockWallet()
-  vi.spyOn(api, 'pricing').mockResolvedValue({ ...pricing, billingEnabled: false })
+  vi.spyOn(api, 'pricing').mockResolvedValue({
+    ...pricing,
+    billingEnabled: false,
+  })
   render(
     <MemoryRouter>
       <WalletProvider enabled={false}>
@@ -136,4 +150,53 @@ it('uses plan costs, blocks insufficient video credits and offers photos only wi
   rerender(view(false))
   expect(screen.queryByText('短影片')).toBeNull()
   expect(container.querySelector('input[type=file]')?.getAttribute('accept')).not.toContain('mov')
+})
+
+const orderId = 'HB0123456789ABCDEF'
+function renderReturn(id: string) {
+  return render(
+    <MemoryRouter initialEntries={['/billing/status/' + id + '?status=paid&next=https://example.org']}>
+      <WalletProvider enabled>
+        <Routes>
+          <Route path="/billing/status/:orderId" element={<OrderStatus />} />
+        </Routes>
+      </WalletProvider>
+    </MemoryRouter>,
+  )
+}
+
+it('ignores browser claims and waits for authenticated server confirmation', async () => {
+  mockWallet()
+  localStorage.setItem('homebody.wallet', 'wallet')
+  const order = {
+    id: orderId,
+    productId: 'pack',
+    amountTwd: 188,
+    provider: 'payuni',
+    credits: 200,
+    createdAt: '',
+  }
+  const read = vi
+    .spyOn(api, 'order')
+    .mockResolvedValueOnce({ ...order, status: 'pending' })
+    .mockResolvedValue({ ...order, status: 'paid' })
+  renderReturn(orderId)
+  await screen.findByText(/等待付款確認/)
+  expect(read).toHaveBeenCalledWith(orderId, 'wallet', expect.any(AbortSignal))
+  expect(screen.queryByText('付款成功')).toBeNull()
+  fireEvent.click(screen.getByText('重新查詢'))
+  await screen.findByText('付款成功')
+})
+
+it('does not create a replacement wallet on return or use invalid order ids', async () => {
+  const create = mockWallet()
+  const read = vi.spyOn(api, 'order')
+  renderReturn(orderId)
+  await screen.findByText(/請使用結帳時/)
+  cleanup()
+  localStorage.setItem('homebody.wallet', 'wallet')
+  renderReturn('invalid')
+  await screen.findByText(/缺少有效/)
+  expect(create).not.toHaveBeenCalled()
+  expect(read).not.toHaveBeenCalled()
 })

@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import BACKEND_DIR, REPO_DIR
-from ..security.subproc import scrubbed_env, with_limits
+from ..security.subproc import read_output, scrubbed_env, with_limits
 
 log = logging.getLogger(__name__)
 
@@ -90,13 +90,23 @@ def sandbox_profile(work: Path, blender_bin: Path, deny_read: list[Path] | None 
     ``stat`` of their parent directories, which path resolution needs).
     """
     home = Path.home()
-    broad = [home, REPO_DIR, Path(tempfile.gettempdir()), Path("/Volumes")]
+    broad = [
+        home,
+        REPO_DIR,
+        Path(tempfile.gettempdir()),
+        Path("/private/tmp"),
+        Path("/private/var/tmp"),
+        Path("/Volumes"),
+    ]
     blender_root = Path(os.path.realpath(str(blender_bin))).parent
     allowed = [work, blender_root, Path(sys.prefix), Path(sys.base_prefix)]
     sensitive = [*(deny_read or []), BACKEND_DIR / ".env", home / ".ssh"]
     parents = " ".join(f"(literal {_q(a)})" for a in _ancestors(allowed))
     return (
         "(version 1)(allow default)(deny network*)"
+        "(deny process-info*)(allow process-info* (target self))"
+        '(deny sysctl-read (sysctl-name-prefix "kern.procargs"))'
+        "(deny signal)(allow signal (target self))"
         f"(deny file-read* {_sbpl_paths(broad)})"
         f"(allow file-read-metadata {parents})"
         f"(allow file-read* {_sbpl_paths(allowed)})"
@@ -136,8 +146,8 @@ def run_blender(
 ) -> BlenderResult:
     try:
         screen_script(source)
-    except ScriptRejected as e:
-        log.warning("blender script rejected: %s", e)
+    except ScriptRejected:
+        log.warning("blender script rejected")
         return BlenderResult(ok=False, error="script_rejected")
     with tempfile.TemporaryDirectory(prefix="hb-blender-") as tmp:
         work = Path(os.path.realpath(tmp))
@@ -159,7 +169,9 @@ def run_blender(
             str(blend),
         ]
         cmd = with_limits(cmd, int(timeout_s) + 5, max_output_bytes, "blender")
-        if deny_network and sys.platform == "darwin" and Path("/usr/bin/sandbox-exec").exists():
+        if deny_network and sys.platform == "darwin":
+            if not Path("/usr/bin/sandbox-exec").is_file():
+                return BlenderResult(ok=False, error="sandbox_unavailable")
             profile = sandbox_profile(work, blender_bin, deny_read)
             cmd = ["/usr/bin/sandbox-exec", "-p", profile, *cmd]
         env = scrubbed_env(tmp)
@@ -168,27 +180,25 @@ def run_blender(
             cwd=tmp,
             env=env,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
         try:
-            out, _ = proc.communicate(timeout=timeout_s)
+            proc.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
-            proc.communicate()
+            proc.wait()
             return BlenderResult(ok=False, error="timeout")
         if proc.returncode != 0:
-            log.info("blender exited %s: %s", proc.returncode, out[-2000:].decode("utf-8", "replace"))
+            log.info("blender exited %s", proc.returncode)
             return BlenderResult(ok=False, error=f"exit_{proc.returncode}")
-        if not glb.is_file() or glb.stat().st_size > max_output_bytes:
+        glb_bytes = read_output(glb, max_output_bytes)
+        if glb_bytes is None:
             return BlenderResult(ok=False, error="no_output")
-        glb_bytes = glb.read_bytes()
         if not glb_bytes.startswith(b"glTF"):
             return BlenderResult(ok=False, error="invalid_glb")
-        blend_bytes = None
-        if blend.is_file() and blend.stat().st_size <= max_output_bytes:
-            blend_bytes = blend.read_bytes()
+        blend_bytes = read_output(blend, max_output_bytes)
         return BlenderResult(ok=True, glb=glb_bytes, blend=blend_bytes)
 
 

@@ -13,7 +13,7 @@ import { ArrowRight, Plus, Trash2, UploadCloud, FileImage, Layers, DraftingCompa
 import { api, message, recent } from './lib/api'
 import type { ConfigResponse, ProjectResponse } from './lib/plan/types.gen'
 import sample from '../../backend/fixtures/sample_2r2l.png'
-import Pricing, { Balance, WalletProvider, useCost, useWallet } from './Billing'
+import Pricing, { Balance, OrderStatus, WalletProvider, useCost, useWallet } from './Billing'
 import Capture, { captureLabel } from './Capture'
 import { useJob } from './Jobs'
 import Workspace from './Workspace'
@@ -418,6 +418,7 @@ function App() {
   return (
     <WalletProvider enabled={config.billingEnabled}>
       <Routes>
+        <Route path="/billing/status/:orderId?" element={<OrderStatus />} />
         <Route
           path="/pricing"
           element={

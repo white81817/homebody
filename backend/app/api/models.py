@@ -41,7 +41,7 @@ class ProjectResponse(Model):
 
 
 class SaveProjectRequest(Model):
-    version: int
+    version: Annotated[int, Field(ge=1, le=2**63 - 1)]
     plan: PlanV1
 
 

@@ -361,25 +361,32 @@ subprocess of the API process:
 - `ulimit -t` (CPU) and `-f` (file size) via `/bin/sh`;
 - wall-clock timeout that kills the process group; output must start with `glTF` and is size-capped.
 
-On **macOS** a per-run `sandbox-exec` (Seatbelt) profile adds: no network; no writes outside the
-work dir; no reads of `$HOME`, the repo (incl. `backend/.env`), `DATA_DIR`, other temp dirs or
-`/Volumes`. ffmpeg/ffprobe get the same profile. Verified with real Blender (SR-1, SR-3).
+All three tools receive only the four variables above. The API opens each output once,
+rejects links and non-regular files, and limits bytes read. Generated GLBs must pass the
+bounded mesh reader before publication.
 
-What's missing for production:
+On **macOS**, the per-run Seatbelt profile restricts network, writes outside the work
+directory, reads of the repo, home, data and temporary files, other-process inspection,
+signals and process argument queries. Keep the service under a dedicated user. The earlier
+file-access tests passed on a real Mac (SR-1, SR-3). Rerun the revised profile and the synthetic
+parent test on the deployment host before relying on them.
 
-- **No memory limit.** `ulimit` caps CPU seconds and file size only. A script can allocate
-  until the host swaps.
-- **On Linux there is no sandbox at all.** The code adds nothing beyond the env scrub and rlimits,
-  so a prompt-injected script (or an ffmpeg exploit) can read every file the API user can, including
-  `DATA_DIR` and the `.env`, and can open network connections. A same-uid child can also read the
-  parent's environment through `/proc/<ppid>/environ`, which is why the scrubbed env alone is not
-  enough when secrets are passed as env vars.
-- **macOS note (to verify):** the Seatbelt profile starts from `(allow default)`, so process-info
-  calls are allowed. Until a test shows that a model script cannot read the API process's
-  environment, keep secrets in `backend/.env` (which the profile denies) rather than in the
-  launchd/process environment.
-- **`BLENDER_SANDBOX` is an attestation, not a mechanism.** Setting it only lets Blender run in
-  production. The operator must make `BLENDER_BIN` a wrapper that actually provides the isolation.
+On **Linux**, before launching a child the API sets and verifies `PR_SET_DUMPABLE=0`.
+This affects the whole API process for the rest of its lifetime, including core dumps
+and debugging. Access to [the parent environment](https://man7.org/linux/man-pages/man5/proc_pid_environ.5.html)
+is subject to [ptrace access checks](https://man7.org/linux/man-pages/man2/ptrace.2.html).
+Drop all capabilities including `CAP_SYS_PTRACE`. Run the synthetic parent test as an
+unprivileged user with procfs mounted.
+
+**Remaining production requirements**
+
+- Limit memory at the host or container level. CPU and per-file limits leave total RAM and disk use unbounded.
+- On Linux isolate each tool from API files, other processes and the network. The parent
+  guard covers the API process only. Other processes may carry the same environment.
+  A shared API container with the same filesystem and process namespace is insufficient.
+- `BLENDER_SANDBOX=container` or `microvm` records the operator's attestation. Provide an
+  actual wrapper. The `sandbox-exec` option only enables Blender on macOS with the binary
+  present and `BLENDER_DENY_NETWORK=true`.
 
 **Requirements for the Linux sandbox** (Blender, and ffmpeg/ffprobe for SR-3):
 
@@ -456,17 +463,19 @@ as the default. The API itself needs about 300–500 MB. A 4 vCPU / 8 GB VM is c
   - paid only when `Status=SUCCESS` and `TradeStatus=1`; amount must equal the order (`AMOUNT_MISMATCH`);
   - unique `(provider, event_key)` + idempotent `apply_payment` (replays never double-credit, paid
     never downgrades); reply `SUCCESS`.
+- **Browser return.** Route both GET and POST `/billing/return` to the API before SPA fallback.
+  The handler ignores the body and all payment claims. It redirects with 303 to
+  `/billing/status/{orderId}` using a single well-formed order identifier, or to
+  `/billing/status` if the identifier is invalid or missing. The SPA uses the original
+  wallet to query `GET /api/billing/orders/{id}` up to 15 times and offers manual retry.
+  Only a verified notification can credit the wallet.
 - **Gaps to close before launch:**
-  1. **Return page.** The SPA has no `/billing/return` route (the catch-all redirects to `/`). If
-     PAYUNi returns the browser with a **POST**, the static SPA mount answers **405**, because
-     Starlette `StaticFiles` serves only GET/HEAD. Add a backend `GET`+`POST /billing/return` that
-     ignores the posted data, `303`-redirects to an SPA page, and lets that page poll
-     `GET /api/billing/orders/{id}`.
-  2. Field names and crypto follow PAYUNi's public docs but have **never run against a sandbox
-     merchant** (SR-13).
-  3. Restrict payment methods to card at first. Async methods (ATM/CVS) send a later notify, and
+  1. Verify the merchant identifier inside the encrypted payload, transaction number,
+     explicit trade status, amounts, encoding and vendor key/IV requirements with a
+     PAYUNi sandbox merchant (SR-13). Keep real payments disabled until this passes.
+  2. Restrict payment methods to card at first. Async methods (ATM/CVS) send a later notify, and
      the order stays `pending` meanwhile. That's supported, but test it.
-  4. Refunds and chargebacks: there's no code path (`credit_ledger` kinds are grant/purchase/hold/refund,
+  3. Refunds and chargebacks: there's no code path (`credit_ledger` kinds are grant/purchase/hold/refund,
      where refund means returning a hold). Handle them manually in the PAYUNi console plus an
      operator-written negative ledger entry, which needs a small admin tool.
 - **Network.** If Cloudflare Access (or any auth) fronts the site, exempt `/api/payments/webhook/*`.
@@ -475,8 +484,11 @@ as the default. The API itself needs about 300–500 MB. A 4 vCPU / 8 GB VM is c
 
 **Sandbox test plan** (record order ids and outcomes; never paste HashKey/IV into tickets):
 
-1. Configure `PAYUNI_ENV=sandbox` with the sandbox merchant's id/key/IV and `BILLING_ENABLED=true`,
-   behind the real HTTPS hostname (the tunnel is fine).
+1. Use an isolated test hostname, wallet database and `DATA_DIR` behind HTTPS. Restrict
+   access, keep Blender disabled and use mock AI providers. Configure `APP_ENV=development`,
+   `PAYUNI_ENV=sandbox`, the sandbox merchant and `BILLING_ENABLED=true`. Production blocks
+   sandbox checkout and notifications, including ECPay, and disables the Stripe stub.
+   Never promote the sandbox database into production.
 2. Success with a test card: notify arrives, the order is `paid`, the ledger has a `purchase` entry,
    the balance and plan period are updated, and the browser return page shows paid.
 3. Declined card → `failed`, no credit. Abandoned checkout → stays `pending`.
@@ -602,8 +614,8 @@ python -m app.maintenance purge
 ```
 
 It deletes inactive projects (same path as `DELETE /projects/{id}`), orphan file directories and
-audit rows older than `AUDIT_RETENTION_DAYS`. Known gap SR-10: it doesn't cancel an in-flight job
-of a purged project. Alert if the purge hasn't logged a run in 48 h.
+audit rows older than `AUDIT_RETENTION_DAYS`. The sweep defers queued and running jobs and
+rechecks inactivity in the deletion transaction (SR-10). Alert if the purge hasn't logged a run in 48 h.
 
 ## 9. HTTPS, proxy headers, security headers, observability, AI cost guardrails
 
@@ -671,11 +683,11 @@ is off in production. Consequences for deployment:
 - The app logs through Python `logging` to stdout/stderr. Collect them with journald, launchd
   `StandardOutPath` or the platform log stream, and keep them 14–30 days.
 - Errors carry request ids (`X-Request-Id`) and never contain tokens.
-- uvicorn's access log records paths, which include project ids and short-lived `?exp=&sig=` link
-  parameters. These aren't credentials on their own, but they are pseudonymous identifiers. Keep
-  access logs short-lived or run with `--no-access-log`.
-- A failed Blender run logs the last 2,000 bytes of Blender's output, which can echo model-generated
-  text such as room names. Treat logs as sensitive and don't ship them to third parties unredacted.
+- Signed file URLs are short-lived bearer credentials. Run uvicorn with `--no-access-log`
+  and disable query logging at proxies and monitoring services. Redact project and order
+  identifiers, custom auth headers and payment bodies.
+- Blender output and media diagnostics are discarded. Keep request IDs and error types
+  for investigation.
 
 **Health:**
 - `GET /api/health` returns 200 `{"db": true, "storage": true}` or 503 `degraded`. Point an external
@@ -782,12 +794,12 @@ Everything in the pilot list, plus:
 - [ ] Host per §2 option B (region written into the privacy notice); OS auto-security-updates; SSH keys only; firewall allows 80/443 only
 - [ ] **§8** Caddy TLS; `--forwarded-allow-ips 127.0.0.1`
 - [ ] **§8** API under systemd hardening or a non-root read-only container (§5); **Blender and ffmpeg behind the bwrap/nsjail/gVisor wrapper** with no network, no secrets and cgroup memory limits; containment test passing; `BLENDER_SANDBOX=container` (or `microvm`)
-- [ ] **§8** PAYUNi sandbox test plan (§6) fully passed: checkout, success, failure, retry, replayed notify, amount mismatch. `/billing/return` handler added; then production keys and one live purchase + refund
+- [ ] **§8** PAYUNi sandbox test plan (§6) fully passed: checkout, success, failure, retry, replayed notify, amount mismatch. GET and POST browser returns verified; then production keys and one live purchase + refund
 - [ ] 電子發票 issuing in place; prepaid-credit and refund terms reviewed by an accountant/counsel
 - [ ] `BILLING_ENABLED=true`; signup credits gated by email verification (§7, needs the email implementation) or `SIGNUP_CREDITS`/`DAILY_SIGNUP_GRANTS` lowered
 - [ ] Email provider with SPF/DKIM/DMARC (if accounts or magic links ship)
 - [ ] Per-call token logging for extraction; daily spend report vs credits sold (PRICING.md §6)
 - [ ] Backups: daily + Litestream (optional), 30-day retention stated in the privacy notice; quarterly restore drill scheduled
 - [ ] Load check: one VM handles the expected concurrent extractions (`MAX_CONCURRENT_EXTRACTIONS`) and queue waits; deploy procedure accepts that restarts interrupt (and refund) running jobs
-- [ ] SR-9 (account limiter keyed after authentication) and SR-12 (dev-dependency upgrades) resolved or explicitly accepted
+- [ ] Rerun the sandbox suite on the target OS and check both production and development dependency audits
 - [ ] Plan for scale-out documented: trigger conditions from §3 and owner for the Postgres / worker-split work

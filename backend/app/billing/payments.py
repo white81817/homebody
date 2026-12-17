@@ -83,15 +83,21 @@ def _not_configured(name: str) -> ApiError:
 
 def _form(body: bytes) -> dict[str, str]:
     try:
-        parsed = urllib.parse.parse_qs(body.decode("utf-8"), keep_blank_values=True, strict_parsing=False)
-    except UnicodeDecodeError as e:
+        parsed = urllib.parse.parse_qs(
+            body.decode("utf-8"), keep_blank_values=True, max_num_fields=128, errors="strict"
+        )
+    except ValueError as e:
         raise WebhookRejected("encoding") from e
+    if any(len(v) != 1 for v in parsed.values()):
+        raise WebhookRejected("duplicate field")
     return {k: v[0] for k, v in parsed.items()}
 
 
 def _int(value: str | None) -> int:
+    if not value or not value.isascii() or not value.isdigit() or len(value) > 15:
+        raise WebhookRejected("amount")
     try:
-        return int(str(value))
+        return int(value)
     except (TypeError, ValueError) as e:
         raise WebhookRejected("amount") from e
 
@@ -173,7 +179,7 @@ class PayuniProvider:
     def parse_webhook(self, headers: Mapping[str, str], body: bytes) -> PaymentEvent:
         form = _form(body)
         info, given = form.get("EncryptInfo", ""), form.get("HashInfo", "")
-        if not info or not given or form.get("MerID") != self.mer_id:
+        if not info or not given or not given.isascii() or form.get("MerID") != self.mer_id:
             raise WebhookRejected("fields")
         if not hmac.compare_digest(self.hash_info(info), given.upper()):
             raise WebhookRejected("hash")
@@ -181,7 +187,11 @@ class PayuniProvider:
         order_id = data.get("MerTradeNo")
         if not order_id:
             raise WebhookRejected("order")
-        paid = data.get("Status") == "SUCCESS" and data.get("TradeStatus", "1") == "1"
+        if data.get("MerID") != self.mer_id or not data.get("Status") or not data.get("TradeStatus"):
+            raise WebhookRejected("notification")
+        paid = data["Status"] == "SUCCESS" and data["TradeStatus"] == "1"
+        if paid and not data.get("TradeNo"):
+            raise WebhookRejected("transaction")
         txn = data.get("TradeNo")
         return PaymentEvent(
             provider=self.name,
@@ -256,9 +266,11 @@ class ECPayProvider:
     def parse_webhook(self, headers: Mapping[str, str], body: bytes) -> PaymentEvent:
         form = _form(body)
         given = form.get("CheckMacValue", "")
-        if not given or not hmac.compare_digest(self.check_mac(form), given.upper()):
+        if not given or not given.isascii() or not hmac.compare_digest(self.check_mac(form), given.upper()):
             raise WebhookRejected("mac")
         order_id = form.get("MerchantTradeNo")
+        if form.get("SimulatePaid", "0") != "0" or not form.get("RtnCode"):
+            raise WebhookRejected("notification")
         if not order_id or form.get("MerchantID") != self.merchant_id:
             raise WebhookRejected("order")
         txn = form.get("TradeNo")
@@ -297,24 +309,28 @@ class StripeProvider:
         parts = [p.split("=", 1) for p in header.split(",") if "=" in p]
         ts = next((v for k, v in parts if k == "t"), None)
         sigs = [v for k, v in parts if k == "v1"]
-        if not ts or not sigs or not ts.isdigit():
+        if not ts or not sigs or len(ts) > 12 or not ts.isascii() or not ts.isdigit():
             raise WebhookRejected("header")
         if abs((now or time.time()) - int(ts)) > self.TOLERANCE_S:
             raise WebhookRejected("stale")
         expected = hmac.new(
             self.webhook_secret.encode(), f"{ts}.".encode() + body, hashlib.sha256
         ).hexdigest()
-        if not any(hmac.compare_digest(expected, s) for s in sigs):
+        if not any(s.isascii() and hmac.compare_digest(expected, s) for s in sigs):
             raise WebhookRejected("signature")
         try:
             event = json.loads(body)
             obj = event["data"]["object"]
             order_id = obj["client_reference_id"]
             # TWD is a two-decimal currency in Stripe's API (amounts in cents).
-            amount = int(obj.get("amount_total", 0)) // 100
+            if type(obj["amount_total"]) is not int:
+                raise WebhookRejected("amount")
+            amount, remainder = divmod(obj["amount_total"], 100)
+            if remainder or obj.get("currency") != "twd":
+                raise WebhookRejected("currency")
             paid = event["type"] == "checkout.session.completed" and obj.get("payment_status") == "paid"
             event_id = event["id"]
-        except (ValueError, KeyError, TypeError) as e:
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError) as e:
             raise WebhookRejected("payload") from e
         return PaymentEvent(
             provider=self.name,

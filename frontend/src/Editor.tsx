@@ -338,7 +338,7 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
                 <polygon
                   data-id={r.id}
                   points={r.polygon.map((p) => pt(p).join(',')).join(' ')}
-                  fill="#207c70"
+                  fill="#3b4b61"
                   fillOpacity={selection === r.id ? 0.21 : 0.045}
                 />
                 <text
@@ -351,7 +351,7 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
                   paintOrder="stroke"
                   stroke="white"
                   strokeWidth={unit * 5}
-                  fill="#153e38"
+                  fill="#1f2834"
                   fontWeight="600"
                 >
                   {r.name}
@@ -368,7 +368,7 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
               y1={w.a.y}
               x2={w.b.x}
               y2={w.b.y}
-              stroke={selection === w.id ? '#e0713f' : w.needsReview ? '#ae3389' : '#234843'}
+              stroke={selection === w.id ? '#e0713f' : w.needsReview ? '#ae3389' : '#283343'}
               strokeDasharray={w.needsReview ? `${unit * 10} ${unit * 5}` : undefined}
               strokeWidth={w.thickness}
               strokeLinecap={w.needsReview ? 'butt' : 'square'}
@@ -427,7 +427,7 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
           {residuals &&
             live.annotations?.map((a, i) => {
               const residual = a.residualPct ?? 0
-              const color = Math.abs(residual) > 2 ? '#b83e1b' : '#147368'
+              const color = Math.abs(residual) > 2 ? '#b83e1b' : '#334154'
               return (
                 <g key={i} pointerEvents="none" fill={color}>
                   <line x1={a.a.x} y1={a.a.y} x2={a.b.x} y2={a.b.y} stroke={color} strokeWidth={unit * 2} />
@@ -500,7 +500,7 @@ export default function Editor(tools: Tools & { issues: Issue[] }) {
                 cy={p[1]}
                 r={unit * 5}
                 fill="#fff"
-                stroke="#167668"
+                stroke="#354357"
                 strokeWidth={unit * 2}
               />
             ))}

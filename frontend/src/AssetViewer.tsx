@@ -80,8 +80,8 @@ export default function AssetViewer({ id, assetId }: { id: string; assetId: stri
   return (
     <div className="viewer asset-viewer">
       <Canvas dpr={[1, 2]} camera={{ fov: 52 }} fallback={<p>此瀏覽器不支援 WebGL。</p>}>
-        <color attach="background" args={['#e5ede9']} />
-        <hemisphereLight intensity={1.55} color="#fffdf7" groundColor="#b0beb5" />
+        <color attach="background" args={['#e5e8ed']} />
+        <hemisphereLight intensity={1.55} color="#fffdf7" groundColor="#b0b6be" />
         <directionalLight position={[-4, 7, 4]} intensity={2.1} />
         <OrbitAsset model={model} key={reset} />
       </Canvas>

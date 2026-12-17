@@ -3,14 +3,14 @@
 }
 :root {
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
-  color: #203b34;
-  background: #f6f8f4;
+  color: #222c39;
+  background: #f4f6f8;
   font-size: 15px;
-  --ink: #163e36;
-  --green: #146c5b;
-  --edge: #dce4df;
-  --muted: #60736b;
-  --shadow: 0 5px 22px #25473e0e, 0 1px 3px #25473e09;
+  --ink: #202834;
+  --primary: #3b4553;
+  --edge: #dcdfe4;
+  --muted: #606873;
+  --shadow: 0 5px 22px #2934430e, 0 1px 3px #29344309;
 }
 body,
 h1,
@@ -48,7 +48,7 @@ button {
     color 0.16s;
 }
 a:hover {
-  color: var(--green);
+  color: var(--primary);
 }
 button,
 .primary,
@@ -68,22 +68,22 @@ button {
 }
 button:hover:not(:disabled),
 .projects a:hover {
-  background: #f1f7f4;
+  background: #f1f4f7;
 }
 .active,
 button.active:hover:not(:disabled) {
-  background: #def1e9;
-  color: #09614f;
+  background: #e1e6ee;
+  color: #283342;
 }
 .primary {
-  background: var(--green);
+  background: var(--primary);
   color: white;
   border-color: transparent;
   display: inline-flex;
   padding: 12px 20px;
 }
 .primary:hover:not(:disabled) {
-  background: #0d5145;
+  background: #232d3b;
   color: white;
 }
 button:disabled {
@@ -99,7 +99,7 @@ button:disabled {
 small {
   font-weight: 650;
   letter-spacing: 0.09em;
-  color: var(--green);
+  color: var(--primary);
 }
 header {
   justify-content: space-between;
@@ -117,7 +117,7 @@ p {
 }
 p a {
   display: inline;
-  color: var(--green);
+  color: var(--primary);
   text-decoration: underline;
   margin: 0 0.3em;
 }
@@ -128,11 +128,11 @@ label {
 input,
 select {
   padding: 10px 12px;
-  border: 1px solid #cad6cf;
+  border: 1px solid #cacfd6;
   border-radius: 8px;
   background: white;
   width: 100%;
-  accent-color: var(--green);
+  accent-color: var(--primary);
 }
 input[type='checkbox'] {
   width: auto;
@@ -143,7 +143,7 @@ input[type='range'] {
 input:focus,
 select:focus,
 :focus-visible {
-  outline: 2px solid #54a28d;
+  outline: 2px solid #5c769a;
   outline-offset: 2px;
 }
 label input:not([type='checkbox']) {
@@ -186,7 +186,7 @@ label input:not([type='checkbox']) {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #46977e;
+  background: #536a8a;
 }
 .hero {
   display: grid;
@@ -236,7 +236,7 @@ label input:not([type='checkbox']) {
 .projects small {
   padding: 2px 9px;
   border-radius: 6px;
-  background: #e5eee8;
+  background: #e5e9ee;
   font-size: 14px;
 }
 .projects .row {
@@ -290,21 +290,21 @@ time {
 }
 .card a {
   display: inline-flex;
-  color: var(--green);
+  color: var(--primary);
 }
 .drop {
   width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
-  border: 1.5px dashed #81af9e;
-  background: #f3f9f6;
+  border: 1.5px dashed #8194af;
+  background: #f4f6f8;
   padding: 34px 14px;
   flex-direction: column;
 }
 .drop .lucide {
   width: 32px;
   height: 32px;
-  color: var(--green);
+  color: var(--primary);
 }
 .drop span {
   font-size: 12px;
@@ -317,7 +317,7 @@ time {
   display: flex;
   flex-direction: column;
   min-width: 790px;
-  background: #eff3f0;
+  background: #eff1f3;
 }
 .workspace header,
 .workspace footer {
@@ -345,8 +345,8 @@ nav {
 }
 .workspace header .save {
   min-width: 103px;
-  color: var(--green);
-  background: #f0f7f4;
+  color: var(--primary);
+  background: #f0f3f7;
   opacity: 1;
   font-size: 14px;
   margin-left: 8px;
@@ -407,7 +407,7 @@ aside label input[type='number'] {
 aside .room {
   justify-content: flex-start;
   padding: 9px 12px;
-  background: #f8faf8;
+  background: #f8f9fa;
   overflow: hidden;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -439,8 +439,8 @@ aside .room {
   gap: 12px;
   padding: 16px 12px;
   background:
-    radial-gradient(#d7dfd9 0.8px, transparent 1px) center / 18px 18px,
-    #f2f5f2;
+    radial-gradient(#d7dadf 0.8px, transparent 1px) center / 18px 18px,
+    #f2f3f5;
   overflow: hidden;
 }
 .bar,
@@ -470,11 +470,11 @@ aside .room {
 }
 .hint {
   font-size: 13px;
-  color: #425c52;
+  color: #424d5c;
   display: flex;
   gap: 9px;
   align-items: center;
-  background: #f2f5f2;
+  background: #f2f3f5;
 }
 .hint select {
   width: auto;
@@ -562,7 +562,7 @@ aside .room {
   float: right;
   gap: 3px;
   font-size: 13px;
-  color: var(--green);
+  color: var(--primary);
 }
 .catalog small {
   display: inline-block;
@@ -715,7 +715,7 @@ aside .room {
 .balance,
 .home footer,
 .capture-link {
-  color: var(--green);
+  color: var(--primary);
   font-weight: 550;
   font-size: 14px;
 }
@@ -772,13 +772,13 @@ aside .room {
   border-radius: 8px;
 }
 .job-progress {
-  background: #e7f4ef;
+  background: #e9edf2;
   display: grid;
   gap: 6px;
   margin-block: 12px;
 }
 .job-progress progress {
-  accent-color: var(--green);
+  accent-color: var(--primary);
   width: 100%;
 }
 .credit-note,
@@ -800,7 +800,7 @@ aside .room {
 .model-toggle {
   padding: 4px;
   border-radius: 10px;
-  background: #f1f5f2;
+  background: #f1f3f5;
 }
 .model-toggle button {
   padding: 9px 5px;
@@ -808,7 +808,7 @@ aside .room {
   background: transparent;
 }
 .model-toggle [aria-pressed='true'] {
-  color: var(--green);
+  color: var(--primary);
   background: white;
   box-shadow: var(--shadow);
 }
@@ -826,7 +826,7 @@ aside .room {
 }
 .accuracy b {
   font-size: 18px;
-  color: var(--green);
+  color: var(--primary);
 }
 .pricing {
   padding: 32px 0 44px;
@@ -860,7 +860,7 @@ aside .room {
 }
 .price-grid strong {
   font-size: 24px;
-  color: var(--green);
+  color: var(--primary);
 }
 .price-grid .pack {
   display: flex;
@@ -871,17 +871,17 @@ aside .room {
   margin-bottom: 6px;
 }
 .price-grid .current {
-  border-color: var(--green);
+  border-color: var(--primary);
 }
 .pricing button:enabled {
-  background: var(--green);
+  background: var(--primary);
   color: white;
 }
 .pricing button:hover:enabled {
   background: var(--ink);
 }
 .rates {
-  background: #e5f1eb;
+  background: #e6eaf0;
   border-radius: 12px;
   padding: 16px 20px;
   font-size: 14px;
@@ -913,8 +913,8 @@ aside .room {
 }
 
 .card.unit-picker { width: min(860px, 94vw); }
-.unit-picker svg { width: 100%; height: 48vh; touch-action: none; cursor: crosshair; user-select: none; background: #f6f8f7; }
+.unit-picker svg { width: 100%; height: 48vh; touch-action: none; cursor: crosshair; user-select: none; background: #f6f7f8; }
 .unit-picker .row { flex-wrap: wrap; margin: 12px 0; }
 .unit-picker a { margin-left: 16px; }
-.calibration summary { cursor: pointer; color: #166458; }
+.calibration summary { cursor: pointer; color: #2e3a4c; }
 .calibration button { margin-top: 8px; width: 100%; }

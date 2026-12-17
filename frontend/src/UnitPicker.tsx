@@ -102,8 +102,8 @@ export default function UnitPicker({
             <g key={i} opacity={selected && selected !== bbox ? 0.35 : 1}>
               <rect
                 {...bbox}
-                fill="#16766811"
-                stroke="#167668"
+                fill="#35435711"
+                stroke="#354357"
                 vectorEffect="non-scaling-stroke"
                 strokeWidth={2}
               />
@@ -111,7 +111,7 @@ export default function UnitPicker({
                 x={bbox.x}
                 y={bbox.y + height * 0.04}
                 fontSize={height * 0.04}
-                fill="#12483d"
+                fill="#222b38"
                 paintOrder="stroke"
                 stroke="white"
                 strokeWidth={3}

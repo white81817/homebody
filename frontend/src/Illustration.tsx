@@ -1,9 +1,9 @@
 // Axonometric drawing in local room coordinates, independent of WebGL.
 const project = (x: number, y: number, h: number) => [315 + x - y, 116 + (x + y) * 0.48 - h]
-const wall = ['#fffdf6', '#c0d3ca', '#ecf1e7']
+const wall = ['#fffdf6', '#c0c8d3', '#e7ebf1']
 const oak = ['#edd1a1', '#bb875a', '#d8a875']
 const linen = ['#fffdf6', '#d2cabc', '#f4eddf']
-const sage = ['#86b5a4', '#477e70', '#619685']
+const sage = ['#869ab5', '#4a5e7b', '#617796']
 const clay = ['#f6b788', '#bb694c', '#e18c5e']
 function block(x: number, y: number, z: number, w: number, d: number, h: number, colors = wall) {
   const a = project(x, y, z + h),
@@ -33,7 +33,7 @@ function Plant({ x, y }: { x: number; y: number }) {
           key={r}
           transform={'translate(0 -20) rotate(' + r + ') scale(' + (i + 5) / 9 + ')'}
           d="M0 0 Q-24 -24 0 -56 Q21 -26 0 0"
-          fill={['#2c6857', '#559477', '#357a61', '#75a572', '#40875e'][i]}
+          fill={['#38475c', '#577092', '#42546d', '#7287a5', '#4b5f7c'][i]}
         />
       ))}
     </g>
@@ -44,7 +44,7 @@ export default function Illustration() {
     <svg className="illustration" viewBox="0 0 660 457" role="img" aria-label="雙房空間軸測示意圖">
       <defs>
         <pattern id="grid" width="48" height="23.04" patternUnits="userSpaceOnUse">
-          <path d="M0 0L48 23.04 M0 23.04L48 0" stroke="#b8cebf" fill="none" strokeWidth=".6" />
+          <path d="M0 0L48 23.04 M0 23.04L48 0" stroke="#b8c1ce" fill="none" strokeWidth=".6" />
         </pattern>
         <radialGradient id="fade">
           <stop offset=".55" stopColor="white" />
@@ -55,9 +55,9 @@ export default function Illustration() {
         </mask>
       </defs>
       <rect width="660" height="457" fill="url(#grid)" mask="url(#edge)" />
-      <g strokeWidth=".55" stroke="#38534b" strokeLinejoin="round">
-        <path d="M42 268L333 116L628 258L364 417Z" fill="#386554" opacity=".12" stroke="none" />
-        {block(0, 0, -15, 310, 265, 15, ['#f4e3c8', '#698b7e', '#92b3a6'])}
+      <g strokeWidth=".55" stroke="#384353" strokeLinejoin="round">
+        <path d="M42 268L333 116L628 258L364 417Z" fill="#3b4b62" opacity=".12" stroke="none" />
+        {block(0, 0, -15, 310, 265, 15, ['#f4e3c8', '#69778b', '#92a0b3'])}
         {Array.from({ length: 14 }, (_, i) => (
           <line
             key={i}
@@ -70,7 +70,7 @@ export default function Illustration() {
         ))}
         {block(0, 0, 0, 310, 10, 100)}
         {block(0, 10, 0, 10, 255, 100)}
-        {block(10, 43, 29, 3, 110, 61, ['#578379', '#a9d7db', '#578379'])}
+        {block(10, 43, 29, 3, 110, 61, ['#576983', '#a9d7db', '#576983'])}
         {[43, 80, 117, 151].map((y) => (
           <g key={y}>{block(13, y, 29, 2, 2, 61)}</g>
         ))}
@@ -97,7 +97,7 @@ export default function Illustration() {
         {[201, 229, 257].map((x) => (
           <g key={x}>{block(x, 43, 3, 26, 1, 21, linen)}</g>
         ))}
-        {block(214, 28, 27, 54, 2, 36, ['#25483e', '#365b51', '#345952'])}
+        {block(214, 28, 27, 54, 2, 36, ['#293444', '#36455b', '#354458'])}
         <Plant x={288} y={59} />
         {block(183, 79, 0, 110, 116, 1, linen)}
         {block(189, 84, 1, 98, 106, 1, ['#ebc9a5', '#ecd2b6', '#ecd2b6'])}
@@ -114,10 +114,10 @@ export default function Illustration() {
         {block(0, 255, 0, 310, 10, 9)}
         {block(300, 10, 0, 10, 245, 9)}
       </g>
-      <g fill="none" stroke="#367c6d" strokeWidth="1">
+      <g fill="none" stroke="#43556f" strokeWidth="1">
         <path d="M42 263l-16 8m309 133l-16 8M34 262v11m291 129v11M29 264l303 146M625 268l16 7m-268 121l15 7m-9 0v-11m253-115v-11M374 400l265-131" />
       </g>
-      <g fill="#307061" fontSize="13" fontFamily="monospace" letterSpacing="2">
+      <g fill="#3c4d64" fontSize="13" fontFamily="monospace" letterSpacing="2">
         <text transform="translate(145 333) rotate(25.6)">9,600</text>
         <text transform="translate(497 355) rotate(-25.6)">8,400</text>
       </g>

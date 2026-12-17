@@ -291,7 +291,7 @@ export default function Viewer(tools: Tools) {
           Object.assign(gl.domElement, { __homebodyScene: scene })
         }}
       >
-        <color attach="background" args={['#e5ede9']} />
+        <color attach="background" args={['#e5e8ed']} />
         <hemisphereLight intensity={inside ? 2.25 : 1.85} color="#fffdf7" groundColor="#d4d2cc" />
         <directionalLight
           position={[center[0] + 5, 14, center[1] + 4]}

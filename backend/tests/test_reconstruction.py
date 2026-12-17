@@ -525,16 +525,23 @@ def test_run_blender_failures_are_contained(tmp_path) -> None:
 
 def test_blender_env_has_no_secrets(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-should-not-leak")
+    # The probe reports its environment through the sandbox's only writable place, the
+    # per-run work dir: it writes it as the "GLB" output (argv after "--": script, glb,
+    # blend), which run_blender returns. Writing anywhere else is blocked by the macOS /
+    # Linux sandboxes, so res.ok also proves the probe really ran inside them.
     probe = tmp_path / "probe-blender"
-    out = tmp_path / "env.json"
     probe.write_text(
         f"#!{sys.executable}\nimport os, json, sys\n"
-        f"json.dump(dict(os.environ), open({str(out)!r}, 'w'))\nsys.exit(1)\n"
+        "glb = sys.argv[sys.argv.index('--') + 2]\n"
+        "open(glb, 'wb').write(b'glTF' + json.dumps(dict(os.environ)).encode())\n"
     )
     probe.chmod(0o755)
-    run_blender(probe, "import bpy\n", timeout_s=20, max_output_bytes=10**7, deny_network=False)
-    env = json.loads(out.read_text())
+    res = run_blender(probe, "import bpy\n", timeout_s=20, max_output_bytes=10**7, deny_network=False)
+    assert res.ok, res.error
+    env = json.loads(res.glb[4:])
+    assert "PATH" in env  # it is the child's real environment
     assert "OPENAI_API_KEY" not in env and not any(k.endswith("_API_KEY") for k in env)
+    assert not any("sk-should-not-leak" in v for v in env.values())
 
 
 def test_glb_extents_and_unreadable_glb() -> None:

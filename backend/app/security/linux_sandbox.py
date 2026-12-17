@@ -120,7 +120,41 @@ def keep_paths(exe: str | Path) -> list[str]:
 
 
 def bwrap_command(bwrap: str, cmd: list[str], work: Path, hide: list[str], keep: list[str]) -> list[str]:
+    """bwrap argv: read-only root, then the path mounts ordered parents-first.
+
+    bwrap applies mounts in argv order and a later mount over an ancestor hides
+    everything an earlier one did below it. So every hide (tmpfs), keep
+    (read-only re-bind) and the work dir (writable bind) is emitted in order of
+    path length, so the deepest path wins: a sensitive dir nested in a re-exposed
+    tool dir is covered again, and the work dir always ends up writable even when
+    it lives under ``/tmp`` or a hidden dir. A mount is skipped when it changes
+    nothing (hide under a tmpfs, keep already visible via the read-only root).
+    """
     w = _real(work)
+    # tie on the same path: hide < keep < work (the tool must be able to run / write)
+    ops = sorted(
+        [("tmpfs", "/tmp"), *(("tmpfs", h) for h in hide), *(("keep", k) for k in keep), ("work", w)],
+        key=lambda op: (len(op[1]), ("tmpfs", "keep", "work").index(op[0])),
+    )
+    emitted: list[tuple[str, str]] = []
+
+    def hidden(p: str) -> bool:  # state at p = the last emitted mount covering it
+        for kind, q in reversed(emitted):
+            if _inside(p, q):
+                return kind == "tmpfs"
+        return False
+
+    mounts: list[str] = []
+    for kind, p in ops:
+        if kind == "tmpfs" and (p == "/tmp" or not hidden(p)):
+            mounts += ["--tmpfs", p]
+        elif kind == "keep" and hidden(p):
+            mounts += ["--ro-bind", p, p]
+        elif kind == "work":
+            mounts += ["--bind", p, p]
+        else:
+            continue
+        emitted.append((kind, p))
     args = [
         bwrap,
         "--unshare-all",
@@ -135,18 +169,12 @@ def bwrap_command(bwrap: str, cmd: list[str], work: Path, hide: list[str], keep:
         "/dev",
         "--proc",
         "/proc",
-        "--tmpfs",
-        "/tmp",
+        *mounts,  # starts with a fresh /tmp: other jobs' temp files are gone
+        "--chdir",
+        w,
+        "--",
+        *cmd,
     ]
-    covered = ["/tmp"]  # fresh tmpfs: other jobs' temp files are gone
-    for h in hide:
-        if not any(_inside(h, c) for c in covered):
-            args += ["--tmpfs", h]
-            covered.append(h)
-    for k in keep:  # re-expose the tool's own install / runtime read-only
-        if any(_inside(k, c) for c in covered):
-            args += ["--ro-bind", k, k]
-    args += ["--bind", w, w, "--chdir", w, "--", *cmd]
     return args
 
 

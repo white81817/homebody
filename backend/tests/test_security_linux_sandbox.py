@@ -138,27 +138,86 @@ def _pairs(cmd: list[str], flag: str) -> list[str]:
     return [cmd[i + 1] for i, a in enumerate(cmd) if a == flag]
 
 
-def test_bwrap_command_shape(tmp_path):
-    home = tmp_path / "home"
+def _inside(child: str, parent: str) -> bool:
+    return child == parent or child.startswith(parent.rstrip("/") + "/")
+
+
+def _view(head: list[str], path: str) -> str:
+    """What ``path`` looks like inside the sandbox: replay bwrap's mounts in argv order;
+    the last mount on ``path`` or an ancestor decides ("hidden" / "ro" / "rw")."""
+    arity = {"--ro-bind": 2, "--bind": 2, "--tmpfs": 1, "--dev": 1, "--proc": 1}
+    arity |= {"--cap-drop": 1, "--chdir": 1}
+    state, i = "host", 1  # head[0] is the bwrap binary
+    while i < len(head):
+        flag = head[i]
+        if flag in ("--ro-bind", "--bind") and _inside(path, head[i + 2]):
+            state = "ro" if flag == "--ro-bind" else "rw"
+        elif flag == "--tmpfs" and _inside(path, head[i + 1]):
+            state = "hidden"
+        i += 1 + arity.get(flag, 0)
+    return state
+
+
+@pytest.mark.parametrize("base", ["pytest", "/tmp/hb-shape", "/srv/hb-shape"])
+def test_bwrap_command_shape(tmp_path, base):
+    """Holds wherever tmp_path lives (CI: under /tmp, which bwrap already covers)."""
+    root = tmp_path if base == "pytest" else Path(base)
+    home = root / "home"
     keep = home / "blender"
+    nested = keep / "secrets"  # sensitive dir inside the re-exposed tool dir
+    data = "/tmp/hb-data"  # DATA_DIR under /tmp
     work = Path("/tmp/hb-blender-x")
-    cmd = linux_sandbox.bwrap_command(
-        "bwrap", ["/bin/sh", "-c", "x"], work, [str(home), "/tmp/hb-data"], [str(keep), "/usr"]
-    )
+    hide = [str(home), data, str(nested)]
+    cmd = linux_sandbox.bwrap_command("bwrap", ["/bin/sh", "-c", "x"], work, hide, [str(keep), "/usr"])
     head = cmd[: cmd.index("--")]
     for flag in ("--unshare-all", "--die-with-parent", "--new-session"):
         assert flag in head
     assert _pairs(head, "--cap-drop") == ["ALL"]
     assert head[head.index("--ro-bind") : head.index("--ro-bind") + 3] == ["--ro-bind", "/", "/"]
     assert _pairs(head, "--proc") == ["/proc"] and _pairs(head, "--dev") == ["/dev"]
-    tmpfs = _pairs(head, "--tmpfs")
-    assert tmpfs[0] == "/tmp" and str(home) in tmpfs and "/tmp/hb-data" not in tmpfs  # /tmp already fresh
-    # the tool's install dir inside a hidden dir is re-exposed read-only, after the tmpfs
-    assert head.index(str(keep)) > head.index(str(home)) and str(keep) in _pairs(head, "--ro-bind")
-    assert "/usr" not in _pairs(head, "--ro-bind")  # already visible via the read-only root
+    assert _pairs(head, "--tmpfs")[0] == "/tmp"  # fresh /tmp before any re-bind
+    # Every sensitive dir (and anything below it) ends up under a tmpfs and is never re-exposed.
+    for h in hide:
+        assert _view(head, h) == "hidden", (h, head)
+        assert _view(head, h + "/.env") == "hidden", (h, head)
+    assert _view(head, "/tmp/other-job") == "hidden"
+    # A tmpfs is only added where it changes something (no redundant mount under /tmp / home).
+    assert data not in _pairs(head, "--tmpfs")
+    # The tool's install dir inside a hidden dir is re-exposed read-only; /usr is already visible.
+    assert _view(head, str(keep / "blender")) == "ro"
+    assert str(keep) in _pairs(head, "--ro-bind") and "/usr" not in _pairs(head, "--ro-bind")
+    assert _view(head, "/usr/lib") == "ro" and _view(head, "/etc/passwd") == "ro"
+    # The work dir is the only writable mount, bound after every tmpfs over it.
     real = os.path.realpath(work)
-    assert _pairs(head, "--bind") == [real] and head[-2:] == ["--chdir", real]
+    assert _pairs(head, "--bind") == [real] and _view(head, real + "/out.glb") == "rw"
+    covering = [i for i, a in enumerate(head) if a == "--tmpfs" and _inside(real, head[i + 1])]
+    assert head.index("--bind") > max(covering, default=-1)  # (macOS: /tmp → /private/tmp)
+    assert head[-2:] == ["--chdir", real]
     assert cmd[cmd.index("--") + 1 :] == ["/bin/sh", "-c", "x"]
+
+
+def test_bwrap_work_dir_inside_hidden_dir_stays_writable_and_alone(tmp_path):
+    data = tmp_path / "data"
+    work = data / "jobs" / "x"
+    cmd = linux_sandbox.bwrap_command("bwrap", ["/x"], work, [str(data)], [])
+    head = cmd[: cmd.index("--")]
+    real = os.path.realpath(work)
+    assert _view(head, real) == "rw"
+    assert _view(head, str(data / "homebody.sqlite3")) == "hidden"
+    assert _view(head, str(data / "jobs" / "y")) == "hidden"
+
+
+def test_bwrap_keep_cannot_reexpose_hidden_child():
+    """Tool installed at the root of home: home is re-bound read-only, but the repo
+    and ~/.ssh inside it are covered again."""
+    home = "/home/app"
+    cmd = linux_sandbox.bwrap_command(
+        "bwrap", ["/x"], Path("/tmp/w"), [home, f"{home}/repo", f"{home}/.ssh"], [home]
+    )
+    head = cmd[: cmd.index("--")]
+    assert _view(head, f"{home}/blender") == "ro"
+    assert _view(head, f"{home}/repo/backend/.env") == "hidden"
+    assert _view(head, f"{home}/.ssh/id_ed25519") == "hidden"
 
 
 def test_unshare_command_shape(tmp_path):

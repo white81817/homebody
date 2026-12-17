@@ -14,6 +14,8 @@ from apiutil import client_for, make_settings, new_project, save_calibrated_samp
 from test_reconstruction import wait_job
 
 PUBLIC = {
+    ("GET", "/billing/return"),
+    ("POST", "/billing/return"),
     ("GET", "/api/health"),
     ("GET", "/api/config"),
     ("GET", "/api/privacy"),

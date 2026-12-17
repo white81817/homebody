@@ -129,3 +129,73 @@ def test_orders_are_private_to_their_account(tmp_path):
         assert c.get(f"/api/billing/orders/{order}", headers=a).status_code == 200
         assert c.get(f"/api/billing/orders/{order}", headers=b).status_code == 404
         assert c.get(f"/api/billing/orders/{order}").status_code == 401
+
+
+def test_browser_return_only_redirects_to_local_status(tmp_path):
+    with setup(tmp_path) as c:
+        a = {"X-Account-Token": c.post("/api/accounts").json()["accountToken"]}
+        co = checkout(c, a)
+        oid = co["orderId"]
+        start = balance(c, a)
+        url = "/billing/return"
+        for method in ("GET", "POST"):
+            response = c.request(
+                method,
+                f"{url}?order={oid}&status=paid&next=//elsewhere",
+                content=b"Status=SUCCESS",
+                follow_redirects=False,
+            )
+            assert response.status_code == 303
+            assert response.headers["location"] == "/billing/status/" + oid
+            assert response.headers["cache-control"] == "no-store"
+        for query in ("", "?order=//elsewhere", "?order=%0d%0a", f"?order={oid}&order={oid}"):
+            assert c.get(url + query, follow_redirects=False).headers["location"] == "/billing/status"
+        assert c.get("/api/billing/orders/" + oid, headers=a).json()["status"] == "pending"
+        assert balance(c, a) == start
+
+
+def test_notify_requires_explicit_trade_status_and_inner_merchant(tmp_path):
+    with setup(tmp_path) as c:
+        a = {"X-Account-Token": c.post("/api/accounts").json()["accountToken"]}
+        co = checkout(c, a)
+        oid = co["orderId"]
+        url = "/api/payments/webhook/payuni"
+        p = payuni()
+        assert c.post(url, data=co["fields"]).status_code == 400
+        fields = dict(MerID=p.mer_id, MerTradeNo=oid, TradeAmt=150, TradeNo="T1", Status="SUCCESS")
+        for data in (
+            fields,
+            dict(fields, TradeStatus="1", MerID="other"),
+            dict(fields, TradeStatus="1", TradeNo=""),
+        ):
+            info = p.encrypt(data)
+            form = dict(MerID=p.mer_id, EncryptInfo=info, HashInfo=p.hash_info(info))
+            assert c.post(url, data=form).status_code == 400
+        assert c.post(url, data=dict(form, HashInfo="非")).status_code == 400
+        assert c.post(url, content=payuni_notify(p, oid, 150) + b"&MerID=other").status_code == 400
+        assert c.get("/api/billing/orders/" + oid, headers=a).json()["status"] == "pending"
+
+
+def test_checkout_disabled_during_free_pilot(tmp_path):
+    with client_for(make_settings(tmp_path), payment_providers={"payuni": payuni()}) as c:
+        a = {"X-Account-Token": c.post("/api/accounts").json()["accountToken"]}
+        assert (
+            c.post("/api/billing/checkout", headers=a, json={"productId": "credits_150"}).status_code == 403
+        )
+
+
+def test_sandbox_payments_cannot_credit_production_wallets(tmp_path):
+    with setup(tmp_path) as c:
+        a = {"X-Account-Token": c.post("/api/accounts").json()["accountToken"]}
+        oid = checkout(c, a)["orderId"]
+        start = balance(c, a)
+        # Simulate a test database copied to a production service with sandbox settings.
+        c.app.state.settings.app_env = "production"
+        product = {"productId": "credits_150"}
+        url = "/api/billing/checkout"
+        assert c.post(url, headers=a, json=product).status_code == 503
+        assert c.post(url, headers=a, json={**product, "provider": "ecpay"}).status_code == 422
+        notify = payuni_notify(payuni(), oid, 150)
+        assert c.post("/api/payments/webhook/payuni", content=notify).status_code == 503
+        assert balance(c, a) == start
+        assert c.get("/api/billing/orders/" + oid, headers=a).json()["status"] == "pending"

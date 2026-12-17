@@ -131,3 +131,173 @@ def test_ffmpeg_runs_inside_the_same_profile(tmp_path):
     cmd = _contained(["/opt/homebrew/bin/ffmpeg", "-i", "x"], tmp_path)
     assert cmd[:2] == ["/usr/bin/sandbox-exec", "-p"] and "(deny network*)" in cmd[2]
     assert cmd[3:] == ["/opt/homebrew/bin/ffmpeg", "-i", "x"]
+
+
+def test_scrubbed_env_and_unsafe_outputs(tmp_path, monkeypatch):
+    from app.security.subproc import read_output, scrubbed_env
+
+    monkeypatch.setenv("HB_TEST_MARKER", "parent-only")
+    env = scrubbed_env(str(tmp_path))
+    assert set(env) == {"PATH", "HOME", "TMPDIR", "LANG"}
+    assert env["HOME"] == env["TMPDIR"] == str(tmp_path)
+    marker = tmp_path / "marker"
+    marker.write_bytes(b"sample")
+    link = tmp_path / "out.blend"
+    link.symlink_to(marker)
+    assert read_output(link, 100) is None
+    assert read_output(marker, 5) is None
+    assert read_output(marker, 6) == b"sample"
+    link.unlink()
+    link.hardlink_to(marker)
+    assert read_output(link, 100) is None
+
+
+def test_media_launch_environment(tmp_path, monkeypatch):
+    import subprocess
+
+    from apiutil import png_bytes
+
+    from app.reconstruction import media
+
+    monkeypatch.setenv("HB_TEST_MARKER", "parent-only")
+    calls = []
+
+    def run(cmd, **kw):
+        env = kw["env"]
+        assert set(env) == {"PATH", "HOME", "TMPDIR", "LANG"}
+        assert Path(env["HOME"]) == Path(env["TMPDIR"]) == Path(kw["cwd"])
+        assert kw["stdin"] == kw["stderr"] == subprocess.DEVNULL
+        calls.append(cmd)
+        if "-show_entries" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, b'{"format":{"duration":"1"}}')
+        assert kw["stdout"] == subprocess.DEVNULL
+        (Path(kw["cwd"]) / "f001.png").write_bytes(png_bytes())
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(media.subprocess, "run", run)
+    media.video_frames(
+        b"\x00\x00\x00\x18ftypmp42" + bytes(32),
+        ffmpeg_bin=sys.executable,
+        ffprobe_bin=sys.executable,
+        max_seconds=10,
+        count=1,
+        max_pixels=100000,
+        max_edge=256,
+    )
+    assert len(calls) == 2
+
+
+@pytest.mark.skipif(not (DARWIN_SANDBOX or sys.platform == "linux"), reason="OS-specific process privacy")
+def test_child_cannot_inspect_synthetic_parent(tmp_path):
+    """A contained child must not read its parent's environment, argv or process info.
+
+    The parent starts with a synthetic environment marker and a synthetic argv
+    marker (never real secrets). The probe tries every inspection channel and
+    records a verdict per channel; a sandbox denial (EPERM, exec refused) is a
+    pass, a leaked marker is a failure, and any unexpected probe crash fails the
+    test (non-zero exit). The same probe is also run *without* the sandbox as a
+    control: it must detect the leak there, otherwise the probe is blind and a
+    "denied" result would prove nothing."""
+    import os
+    import subprocess
+
+    if sys.platform == "linux" and os.geteuid() == 0:
+        pytest.skip("requires an unprivileged worker without CAP_SYS_PTRACE")
+    child = tmp_path / "probe"
+    child.write_text(f"""#!{sys.executable}
+import ctypes, json, os, subprocess, sys
+pid, out = int(sys.argv[-2]), sys.argv[-1]
+MARKERS = (b"HB_TEST_MARKER=synthetic", b"hb-synthetic-argv")
+
+def verdict(data):
+    return "leaked" if any(m in data for m in MARKERS) else "no-marker"
+
+res = {{"env_inherited": "HB_TEST_MARKER" in os.environ}}
+if sys.platform == "linux":
+    for name in ("environ", "cmdline"):
+        try:
+            with open("/proc/%d/%s" % (pid, name), "rb") as f:
+                res[name] = verdict(f.read())
+        except OSError:
+            res[name] = "denied"
+else:
+    libc = ctypes.CDLL(None, use_errno=True)
+    # sysctl(CTL_KERN=1, KERN_PROCARGS2=49, pid): the parent's argv + environment
+    mib = (ctypes.c_int * 3)(1, 49, pid)
+    size = ctypes.c_size_t(1 << 20)
+    buf = ctypes.create_string_buffer(size.value)
+    if libc.sysctl(mib, 3, buf, ctypes.byref(size), None, ctypes.c_size_t(0)) == 0:
+        res["procargs"] = verdict(buf.raw[: size.value])
+    else:
+        res["procargs"] = "denied"
+    # proc_pidpath: the parent's executable path (process info)
+    path = ctypes.create_string_buffer(4096)
+    res["pidpath"] = "leaked" if libc.proc_pidpath(pid, path, 4096) > 0 else "denied"
+    try:
+        r = subprocess.run(["/bin/ps", "eww", "-p", str(pid)], capture_output=True)
+        res["ps"] = verdict(r.stdout) if r.returncode == 0 else "denied"
+    except OSError:  # exec of /bin/ps refused by the sandbox
+        res["ps"] = "denied"
+with open(out, "w") as f:
+    json.dump(res, f)
+""")
+    child.chmod(0o755)
+    parent = """
+import os, subprocess, sys
+from pathlib import Path
+from app.security.subproc import scrubbed_env
+from app.reconstruction.media import _contained
+child = Path(sys.argv[1])
+work = child.parent
+argv = [str(child), str(os.getpid())]
+env = scrubbed_env(str(work))
+subprocess.run(_contained(argv + [str(work / "sandboxed.json")], work), env=env, cwd=work, check=True)
+subprocess.run(argv + [str(work / "control.json")], env=env, cwd=work, check=True)
+"""
+    subprocess.run(
+        [sys.executable, "-c", parent, str(child), "hb-synthetic-argv"],
+        cwd=REPO_DIR / "backend",
+        env={"HB_TEST_MARKER": "synthetic", "PATH": "/usr/bin:/bin"},
+        check=True,
+        timeout=30,
+    )
+    sandboxed = json.loads((tmp_path / "sandboxed.json").read_text())
+    control = json.loads((tmp_path / "control.json").read_text())
+
+    # Both runs get the scrubbed env, so the marker is never inherited directly.
+    assert sandboxed["env_inherited"] is False and control["env_inherited"] is False
+    channels = ("environ", "cmdline") if sys.platform == "linux" else ("procargs", "pidpath", "ps")
+    # Control: without the sandbox the probe can see the parent — it is not blind.
+    if sys.platform == "darwin":
+        assert control["procargs"] == "leaked" and control["pidpath"] == "leaked", control
+    # Sandboxed: no channel leaks; a denial is the expected, passing outcome.
+    assert all(sandboxed[c] != "leaked" for c in channels), sandboxed
+    if sys.platform == "darwin":
+        assert sandboxed["procargs"] == sandboxed["pidpath"] == "denied", sandboxed
+
+
+def test_blender_launch_environment(tmp_path, monkeypatch):
+    import subprocess
+
+    from apiutil import make_settings
+
+    monkeypatch.setenv("HB_TEST_MARKER", "parent-only")
+    settings = make_settings(
+        tmp_path, blender_sandbox="sandbox-exec", blender_bin=Path(sys.executable), blender_deny_network=False
+    )
+    assert not settings.blender_allowed
+
+    class FakeProcess:
+        returncode = 1
+
+        def __init__(self, cmd, **kwargs):
+            assert set(kwargs["env"]) == {"PATH", "HOME", "TMPDIR", "LANG"}
+            assert kwargs["env"]["HOME"] == kwargs["env"]["TMPDIR"] == kwargs["cwd"]
+            assert kwargs["stdin"] == kwargs["stdout"] == subprocess.DEVNULL
+
+        def wait(self, timeout):
+            pass
+
+    monkeypatch.setattr(subprocess, "Popen", FakeProcess)
+    result = run_blender(Path(sys.executable), "import bpy", timeout_s=5, max_output_bytes=1000)
+    assert result.error == "exit_1"

@@ -93,7 +93,7 @@ export default function Workspace({
     <main className="workspace">
       <header>
         <a className="brand" href="/" title="返回專案">
-          <BrandLabel />
+          <BrandLabel reverse />
         </a>
         <strong title={plan.name}>{plan.name}</strong>
         <nav>

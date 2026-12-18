@@ -158,7 +158,7 @@ text{font-variant-numeric:tabular-nums;font-weight:600}
   line(290, tb.y, 290, tb.y + tb.h, 'thin')
   line(355, tb.y, 355, tb.y + tb.h, 'thin')
   text(12, tb.y + 11, opts.projectName, Math.min(5, 130 / opts.projectName.length), 'font-weight="bold"')
-  text(12, tb.y + 22, '宅人空間規劃 · 立面圖', 3)
+  text(12, tb.y + 22, 'Homebody 空間規劃 · 立面圖', 3)
   text(155, tb.y + 14, d.title, Math.min(7, 125 / d.title.length), 'font-weight="bold"')
   text(155, tb.y + 26, `牆面寬 ${d.width}・牆高 ${d.height}・天花板高 ${d.ceiling}`, 3)
   text(295, tb.y + 12, `比例 1:${s}（A3）`, 3.5)

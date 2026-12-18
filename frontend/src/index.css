@@ -167,26 +167,37 @@ label input:not([type='checkbox']) {
   padding: 5px 9px;
 }
 .home {
-  width: min(1180px, 90%);
-  margin: auto;
+  --gutter: 24px;
+  width: 100%;
+  padding-inline: var(--gutter);
+}
+@media (min-width: 1024px) {
+  .home {
+    --gutter: 40px;
+  }
 }
 .home header {
   min-height: 82px;
-  padding: 12px 2%;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 12px var(--gutter);
+  background: white;
   flex-wrap: wrap;
   border-bottom: 1px solid var(--edge);
 }
 .brand {
-  color: var(--ink);
+  color: var(--primary);
   flex: none;
   font-size: 16px;
   font-weight: 600;
   white-space: nowrap;
 }
 .brand img {
-  width: 81px;
+  width: 32px;
 }
-.brand span {
+.brand .wordmark {
+  font: 600 1.25em system-ui, sans-serif;
+}
+.brand span:last-child {
   border-left: 1px solid currentColor;
   padding-left: 10px;
   letter-spacing: .06em;
@@ -333,7 +344,7 @@ time {
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  min-width: 790px;
+  width: 100%;
   background: var(--background);
 }
 .workspace header,
@@ -663,6 +674,30 @@ aside .room {
     display: none;
   }
 }
+@media screen and (max-width: 790px) {
+  .workspace nav,
+  .workspace footer {
+    flex-wrap: wrap;
+  }
+  .workarea {
+    flex-direction: column;
+    min-height: 75dvh;
+  }
+  .workarea > aside {
+    width: 100%;
+    max-height: 30dvh;
+  }
+  .viewer .hint {
+    width: max-content;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .viewer .bar {
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+}
 @media (max-width: 760px) {
   .home header {
     min-height: 72px;
@@ -977,18 +1012,14 @@ aside .room {
 .layout-previews button { margin-top: auto; }
 
 /* Shared navigation and data surfaces */
-header:has(.brand) {
+.workspace header {
   background: var(--primary);
   color: white;
+  flex-wrap: wrap;
 }
-header .brand, header .provider, header .balance, header a:hover {
+.workspace header .brand,
+.workspace header .balance {
   color: white;
-}
-header .brand img {
-  content: url('/logo-horizontal-reverse.svg');
-}
-header .provider:before {
-  background: var(--sand);
 }
 header button {
   color: var(--primary);
@@ -996,9 +1027,6 @@ header button {
 header nav a.active, header nav a:hover {
   background: var(--sand);
   color: var(--ink);
-}
-.workspace header {
-  flex-wrap: wrap;
 }
 .workspace header .row {
   margin-left: auto;

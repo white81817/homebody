@@ -25,7 +25,7 @@ from ..db import Database
 from ..errors import ApiError
 from ..extraction import ExtractionService
 from ..images import ALLOWED_CONTENT_TYPES, PreparedImage, crop_image, normalize_image
-from ..plan.postprocess import Calibration, postprocess
+from ..plan.postprocess import AreaTarget, Calibration, postprocess
 from ..plan.schema import MAX_COORD, SCHEMA_ID, Crop, PlanV1, empty_plan
 from ..plan.validate import output_issues
 from ..reconstruction.blender import blender_available
@@ -546,7 +546,9 @@ async def extract(
     stored = json.loads(project["raw_json"]) if project["raw_json"] else None
     if stored and stored.get("imageSha256") != sha:
         stored = None
-    wants_replay = body.calibration is not None or body.units is not None
+    ping = body.target_indoor_ping
+    area = AreaTarget(ping, body.title_ping, body.public_ratio_pct) if ping is not None else None
+    wants_replay = area is not None or body.calibration is not None or body.units is not None
 
     calibration = None
     if body.calibration is not None:
@@ -614,6 +616,7 @@ async def extract(
                 defaults=current.defaults,
                 calibration=calibration,
                 units=body.units,
+                area=area,
                 origin_px=origin,  # type: ignore[arg-type]
             )
         )

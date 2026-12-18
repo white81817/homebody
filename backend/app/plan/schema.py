@@ -231,6 +231,9 @@ class DimensionAnnotation(Model):
 
 
 WarningCode = Literal[
+    "AREA_SCALE_APPLIED",
+    "AREA_SCALE_NO_ROOMS",
+    "AREA_SCALE_OUT_OF_RANGE",
     "MULTI_UNIT",
     "DASHED_PARTITIONS_REVIEW",
     "ROOM_NOT_SPLIT",

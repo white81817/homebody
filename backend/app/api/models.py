@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from ..billing.plans import PlanEntitlements, Product
 from ..catalog import CatalogItem
@@ -57,6 +57,24 @@ class CalibrationInput(Model):
 
 
 class ExtractRequest(Model):
+    indoor_ping: float | None = Field(None, gt=0, le=500)
+    title_ping: float | None = Field(None, gt=0, le=800)
+    public_ratio_pct: float | None = Field(None, ge=0, lt=80)
+
+    @model_validator(mode="after")
+    def validate_area(self) -> ExtractRequest:
+        if (self.title_ping is None) != (self.public_ratio_pct is None):
+            raise ValueError("請輸入權狀坪數與公設比")
+        if self.indoor_ping is not None and self.title_ping is not None:
+            raise ValueError("請擇一輸入室內或權狀坪數")
+        return self
+
+    @property
+    def target_indoor_ping(self) -> float | None:
+        if self.title_ping is not None and self.public_ratio_pct is not None:
+            return self.title_ping * (1 - self.public_ratio_pct / 100)
+        return self.indoor_ping
+
     crop: Crop | None = None
     calibration: CalibrationInput | None = None
     """Two image points and their real distance. Replays stored observations (no paid call)."""

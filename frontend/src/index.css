@@ -1100,3 +1100,33 @@ input[type='number'], .measure p, .catalog small {
 .keys h3 { color: #6f1710; margin: 0; border-bottom: 1px solid #ebe4d7; padding-bottom: 8px; }
 .keys p { margin: 12px 0; font-size: 14px; }
 .keys kbd { display: inline-block; margin-left: 4px; padding: 3px 7px; background: #faf9f6; border: 1px solid #cec7ba; border-bottom-width: 3px; border-radius: 5px; font: 600 13px system-ui; }
+
+.import-area {
+  min-width: 0;
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid #ebe4d7;
+  border-radius: 12px;
+  color: #3b4553;
+  background: white;
+  font-size: 14px;
+}
+.import-area legend { font-weight: 600; }
+.area-options, .area-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.card .import-area label { margin: 0; }
+.card .area-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.area-options label:has(:checked) { background: #ebe4d7; }
+.area-options label input[type='radio'] { width: auto; margin: 0; accent-color: #3b4553; }
+.area-fields label { flex: 1 1 110px; min-width: 0; }
+.import-area > :not(legend, .area-options), .title-area small { display: block; margin-top: 10px; }
+.import-area > .area-fields { display: flex; }
+.import-area [role='alert'] { background: white; color: #6f1710; padding: 0; }
+.import-area small { font-size: 13px; line-height: 1.5; }
+.title-area { margin: 10px 0; }

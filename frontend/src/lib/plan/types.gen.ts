@@ -192,6 +192,9 @@ export interface DimensionAnnotation {
 }
 
 export interface ExtractRequest {
+  indoorPing?: number | null;
+  titlePing?: number | null;
+  publicRatioPct?: number | null;
   crop?: Crop | null;
   /** Two image points and their real distance. Replays stored observations (no paid call). */
   calibration?: CalibrationInput | null;
@@ -451,7 +454,7 @@ export interface PlanV1 {
 }
 
 export interface PlanWarning {
-  code: "MULTI_UNIT" | "DASHED_PARTITIONS_REVIEW" | "ROOM_NOT_SPLIT" | "SCAN_APPROXIMATE" | "WALL_THICKNESS_ASSUMED" | "SCALE_ASSUMED" | "SCALE_INCONSISTENT" | "SCALE_SINGLE_AXIS" | "UNITS_AMBIGUOUS" | "OPENING_UNATTACHED" | "OPENING_OVERLAP" | "WALL_TOO_SHORT" | "ANGLED_WALL" | "DANGLING_WALL" | "UNLABELED_ROOM" | "ORPHAN_LABEL" | "COLLAPSED_ROOM" | "AREA_MISMATCH" | "COLUMN_NOT_MODELED" | "NO_ROOMS" | "OUT_OF_IMAGE" | "RECONSTRUCTION_APPROXIMATE" | "RECONSTRUCTION_NOTE" | "LOW_CONFIDENCE" | "DEMO_RESULT" | "MODEL_DIMENSION_MISMATCH";
+  code: "AREA_SCALE_APPLIED" | "AREA_SCALE_NO_ROOMS" | "AREA_SCALE_OUT_OF_RANGE" | "MULTI_UNIT" | "DASHED_PARTITIONS_REVIEW" | "ROOM_NOT_SPLIT" | "SCAN_APPROXIMATE" | "WALL_THICKNESS_ASSUMED" | "SCALE_ASSUMED" | "SCALE_INCONSISTENT" | "SCALE_SINGLE_AXIS" | "UNITS_AMBIGUOUS" | "OPENING_UNATTACHED" | "OPENING_OVERLAP" | "WALL_TOO_SHORT" | "ANGLED_WALL" | "DANGLING_WALL" | "UNLABELED_ROOM" | "ORPHAN_LABEL" | "COLLAPSED_ROOM" | "AREA_MISMATCH" | "COLUMN_NOT_MODELED" | "NO_ROOMS" | "OUT_OF_IMAGE" | "RECONSTRUCTION_APPROXIMATE" | "RECONSTRUCTION_NOTE" | "LOW_CONFIDENCE" | "DEMO_RESULT" | "MODEL_DIMENSION_MISMATCH";
   /** zh-TW, shown in the UI. */
   message: string;
   refs?: string[];

@@ -1,3 +1,4 @@
+import { useTitleArea } from './ImportArea'
 import { useState } from 'react'
 import { calibrateArea, interiorArea, PING_M2 } from './lib/plan/edit'
 import { scaleConfirmed } from './lib/plan/issues'
@@ -13,6 +14,7 @@ export function AreaCalibration({
   line: () => void
 }) {
   const [ping, setPing] = useState('')
+  const title = useTitleArea()
   const total = interiorArea(plan)
   const suggestion = plan.extraction?.scaleSuggestion
   const target = ping ? Number(ping) * PING_M2 : (suggestion?.areaM2 ?? 0)
@@ -70,6 +72,18 @@ export function AreaCalibration({
                 {ping ? '確認輸入坪數' : '採用建議比例'}
               </button>
             )}
+            <details className="title-area">
+              <summary>權狀坪數＋公設比</summary>
+              <p>換算結果將套用至室內淨面積，不含陽台。</p>
+              {title.fields}
+              <small>{title.error || '換算室內約 ' + title.ping.toFixed(1) + ' 坪'}</small>
+              <button
+                disabled={!!title.error}
+                onClick={() => apply(calibrateArea(plan, title.ping * PING_M2))}
+              >
+                依權狀＋公設比校正
+              </button>
+            </details>
           </>
         )}
         <button onClick={line}>以已知長度校正</button>

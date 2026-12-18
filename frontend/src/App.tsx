@@ -1,3 +1,4 @@
+import { useImportArea } from './ImportArea'
 import BrandLabel from './BrandLabel'
 import {
   RouterProvider,
@@ -189,6 +190,8 @@ function Upload({
   const [error, setError] = useState('')
   const [file, setFile] = useState<File>()
   const scan = file && /\.(json|usdz|glb|obj)$/i.test(file.name)
+  const area = useImportArea(!!progress || job.busy)
+  const areaInvalid = !scan && !!area.error
   const [hasImage, setImage] = useState(!!project.image)
   const controller = useRef<AbortController>()
   const picker = useRef<HTMLInputElement>(null)
@@ -228,7 +231,7 @@ function Upload({
         setImage(true)
       }
       setProgress('辨識牆面、門窗與空間中')
-      const result = await api.extract(id, {}, signal, token)
+      const result = await api.extract(id, scan ? {} : area.body, signal, token)
       done({ ...project, ...result }, true)
     } catch (e) {
       setError(signal.aborted ? '已停止等待，請重新載入確認專案狀態。' : message(e))
@@ -304,6 +307,7 @@ function Upload({
                 。掃描檔可直接匯入。
               </p>
             )}
+            {!scan && area.section}
             {cost.notice}
             {progress ? (
               <div role="status">
@@ -313,14 +317,14 @@ function Upload({
               <div className="row">
                 <button
                   className={demo && !file ? '' : 'primary'}
-                  disabled={!file || job.busy || (!scan && cost.blocked)}
+                  disabled={!file || areaInvalid || job.busy || (!scan && cost.blocked)}
                   onClick={() => run('file')}
                 >
                   匯入檔案{file && !scan ? cost.label : ''}
                 </button>
                 {config.provider === 'mock' && (
                   <button
-                    disabled={cost.blocked || job.busy}
+                    disabled={areaInvalid || cost.blocked || job.busy}
                     className={demo && !file ? 'primary' : ''}
                     onClick={() => run('sample')}
                   >
@@ -328,7 +332,7 @@ function Upload({
                   </button>
                 )}
                 {hasImage && (
-                  <button disabled={cost.blocked || job.busy} onClick={() => run('retry')}>
+                  <button disabled={areaInvalid || cost.blocked || job.busy} onClick={() => run('retry')}>
                     重新辨識{cost.label}
                   </button>
                 )}

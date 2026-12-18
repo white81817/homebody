@@ -28,6 +28,29 @@ OPENING_END_TOL_MM = 50.0
 AREA_MISMATCH_TOL = 0.2
 
 
+@dataclass(frozen=True)
+class AreaTarget:
+    ping: float
+    title_ping: float | None = None
+    ratio: float | None = None
+
+    @property
+    def m2(self) -> float:
+        return self.ping * PING_M2
+
+    def note(self) -> str:
+        if self.title_ping is None:
+            basis = f"輸入室內 {self.ping:g} 坪（{round(self.m2, 1):g} m²）"
+        else:
+            basis = (
+                f"權狀 {self.title_ping:g} 坪、公設比 {self.ratio:g}%（室內約 {round(self.ping, 1):g} 坪）"
+            )
+        return (
+            f"已依{basis}自動換算比例尺（以辨識出的全部封閉空間含陽台計算）。"
+            "如需微調，可在平面校正以已知長度校正。"
+        )
+
+
 @dataclass
 class Calibration:
     a: tuple[float, float]
@@ -250,15 +273,11 @@ def postprocess(
     crop: s.Crop | None = None,
     defaults: s.Defaults | None = None,
     calibration: Calibration | None = None,
+    area: AreaTarget | None = None,
     units: str | None = None,
     origin_px: tuple[float, float] | None = None,
 ) -> PostprocessResult:
     defaults = defaults or s.Defaults()
-    warnings: list[s.PlanWarning] = []
-
-    def warn(code: str, message: str, refs: list[str] | None = None) -> None:
-        warnings.append(s.PlanWarning(code=code, message=message, refs=refs or []))
-
     # ---- origin & scale ---------------------------------------------------
     wall_pts = [p for w in raw.walls for p in (w.a.t(), w.b.t())]
     if origin_px is None:
@@ -283,174 +302,228 @@ def postprocess(
         exterior_thickness_px=statistics.median(ext) if ext else None,
         calibration=(calibration.a, calibration.b, calibration.length_mm) if calibration else None,
     )
-    for code, msg in sc.warnings:
-        warn(code, msg)
-    k = sc.mm_per_px
-    ox, oy = origin_px
 
-    def mm(p: tuple[float, float]) -> P:
-        return ((p[0] - ox) * k, (p[1] - oy) * k)
+    def build(k: float, applied: bool = False) -> PostprocessResult:
+        warnings: list[s.PlanWarning] = []
 
-    # ---- walls ------------------------------------------------------------
-    openings_mm = [(mm(o.a.t()), mm(o.b.t())) for o in raw.openings]
-    work = [
-        WorkWall(
-            a=mm(w.a.t()),
-            b=mm(w.b.t()),
-            t=max(50.0, min(600.0, w.thickness_px * k)),
-            kind=w.kind,
-            dashed=w.style == "dashed",
+        def warn(code: str, message: str, refs: list[str] | None = None) -> None:
+            warnings.append(s.PlanWarning(code=code, message=message, refs=refs or []))
+
+        if applied:
+            assert area is not None
+            warn("AREA_SCALE_APPLIED", area.note())
+        else:
+            for code, msg in sc.warnings:
+                warn(code, msg)
+        ox, oy = origin_px
+
+        def mm(p: tuple[float, float]) -> P:
+            return ((p[0] - ox) * k, (p[1] - oy) * k)
+
+        # ---- walls ------------------------------------------------------------
+        openings_mm = [(mm(o.a.t()), mm(o.b.t())) for o in raw.openings]
+        work = [
+            WorkWall(
+                a=mm(w.a.t()),
+                b=mm(w.b.t()),
+                t=max(50.0, min(600.0, w.thickness_px * k)),
+                kind=w.kind,
+                dashed=w.style == "dashed",
+            )
+            for w in raw.walls
+        ]
+        final, walls = build_walls(work, openings_mm, warn)
+        candidates = unit_candidates(
+            raw, final, origin_px, k, crop or s.Crop(x=0, y=0, width=image_width, height=image_height)
         )
-        for w in raw.walls
-    ]
-    final, walls = build_walls(work, openings_mm, warn)
-    candidates = unit_candidates(
-        raw, final, origin_px, k, crop or s.Crop(x=0, y=0, width=image_width, height=image_height)
-    )
-    if candidates:
-        warn("MULTI_UNIT", "圖面可能包含多戶，請選擇一戶或手動框選後重新辨識。")
-    review = [w.id for w in walls if w.needs_review]
-    if review:
-        warn("DASHED_PARTITIONS_REVIEW", "虛線隔間待確認，請選取標示的牆面確認或刪除。", review[:50])
-    wall_index = {w.id: i for i, w in enumerate(final)}
+        if candidates:
+            warn("MULTI_UNIT", "圖面可能包含多戶，請選擇一戶或手動框選後重新辨識。")
+        review = [w.id for w in walls if w.needs_review]
+        if review:
+            warn("DASHED_PARTITIONS_REVIEW", "虛線隔間待確認，請選取標示的牆面確認或刪除。", review[:50])
+        wall_index = {w.id: i for i, w in enumerate(final)}
 
-    # ---- openings ---------------------------------------------------------
-    placed: list[tuple[int, int, s.Opening]] = []
-    unplaced: list[s.UnplacedOpening] = []
-    for ro, (ja, jb) in zip(raw.openings, openings_mm, strict=True):
-        hosted = host_opening(final, ja, jb)
-        if hosted is None:
-            unplaced.append(
-                s.UnplacedOpening(
-                    type=ro.type,
-                    a_px=s.PxPoint(x=ro.a.x, y=ro.a.y),
-                    b_px=s.PxPoint(x=ro.b.x, y=ro.b.y),
-                    label=ro.label,
+        # ---- openings ---------------------------------------------------------
+        placed: list[tuple[int, int, s.Opening]] = []
+        unplaced: list[s.UnplacedOpening] = []
+        for ro, (ja, jb) in zip(raw.openings, openings_mm, strict=True):
+            hosted = host_opening(final, ja, jb)
+            if hosted is None:
+                unplaced.append(
+                    s.UnplacedOpening(
+                        type=ro.type,
+                        a_px=s.PxPoint(x=ro.a.x, y=ro.a.y),
+                        b_px=s.PxPoint(x=ro.b.x, y=ro.b.y),
+                        label=ro.label,
+                    )
+                )
+                continue
+            wall, offset, end = hosted
+            height, sill = _opening_defaults(ro.type, ro.label, defaults)
+            swing = None
+            if ro.type == "door" and ro.hinge_at is not None and ro.swing_toward is not None:
+                du = unit(sub(wall.b, wall.a))
+                th = dot(sub(mm(ro.hinge_at.t()), wall.a), du)
+                hinge = "a" if abs(th - offset) <= abs(th - end) else "b"
+                swing = s.Swing(hinge=hinge, side=_side_of(wall, mm(ro.swing_toward.t())))
+            placed.append(
+                (
+                    wall_index[wall.id],
+                    offset,
+                    s.Opening(
+                        id="tmp",
+                        wall_id=wall.id,
+                        type=ro.type,
+                        offset=offset,
+                        width=end - offset,
+                        height=height,
+                        sill=sill,
+                        swing=swing,
+                        label=ro.label,
+                        assumed=["height", "sill"],
+                    ),
                 )
             )
-            continue
-        wall, offset, end = hosted
-        height, sill = _opening_defaults(ro.type, ro.label, defaults)
-        swing = None
-        if ro.type == "door" and ro.hinge_at is not None and ro.swing_toward is not None:
-            du = unit(sub(wall.b, wall.a))
-            th = dot(sub(mm(ro.hinge_at.t()), wall.a), du)
-            hinge = "a" if abs(th - offset) <= abs(th - end) else "b"
-            swing = s.Swing(hinge=hinge, side=_side_of(wall, mm(ro.swing_toward.t())))
-        placed.append(
-            (
-                wall_index[wall.id],
-                offset,
-                s.Opening(
-                    id="tmp",
-                    wall_id=wall.id,
-                    type=ro.type,
-                    offset=offset,
-                    width=end - offset,
-                    height=height,
-                    sill=sill,
-                    swing=swing,
-                    label=ro.label,
-                    assumed=["height", "sill"],
-                ),
-            )
-        )
-    openings = finish_openings(placed, len(unplaced), warn)
+        openings = finish_openings(placed, len(unplaced), warn)
 
-    # ---- rooms ------------------------------------------------------------
-    labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
-    rooms = derive_rooms(final, labels, warn)
-    furniture = (
-        place_observed_furniture(
-            FurnitureObservation(
-                f.kind,
-                *mm(f.center.t()),
-                label=f.label,
-                width_mm=f.width_px * k if f.width_px is not None else None,
-                depth_mm=f.depth_px * k if f.depth_px is not None else None,
-                rotation_deg=f.rotation_deg,
-                confidence=f.confidence,
+        # ---- rooms ------------------------------------------------------------
+        labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
+        rooms = derive_rooms(final, labels, warn)
+        furniture = (
+            place_observed_furniture(
+                FurnitureObservation(
+                    f.kind,
+                    *mm(f.center.t()),
+                    label=f.label,
+                    width_mm=f.width_px * k if f.width_px is not None else None,
+                    depth_mm=f.depth_px * k if f.depth_px is not None else None,
+                    rotation_deg=f.rotation_deg,
+                    confidence=f.confidence,
+                )
+                for f in raw.furniture
             )
-            for f in raw.furniture
+            if raw.furniture
+            else []
         )
-        if raw.furniture
-        else []
-    )
-    if furniture:
-        infer_rooms(rooms, furniture, warnings)
-    interior = [r for r in rooms if is_interior(r)]
-    total = sum(map(area_m2, interior))
-    for room in interior:
-        if total > 40 and area_m2(room) > total * 0.6:
+        if furniture:
+            infer_rooms(rooms, furniture, warnings)
+        interior = [r for r in rooms if is_interior(r)]
+        total = sum(map(area_m2, interior))
+        for room in interior:
+            if total > 40 and area_m2(room) > total * 0.6:
+                warn(
+                    "ROOM_NOT_SPLIT",
+                    f"房間未分割：「{room.name}」超過室內面積六成，請檢查是否漏畫隔間。",
+                    [room.id],
+                )
+        suggestion = None if candidates else suggest_scale(raw.area_labels, rooms, k)
+
+        # ---- columns & annotations -------------------------------------------
+        columns = [
+            s.Column(id=f"c{i + 1}", polygon=[mm_pt(mm(p.t())) for p in c.polygon])
+            for i, c in enumerate(raw.columns)
+        ]
+        if columns:
             warn(
-                "ROOM_NOT_SPLIT",
-                f"房間未分割：「{room.name}」超過室內面積六成，請檢查是否漏畫隔間。",
-                [room.id],
+                "COLUMN_NOT_MODELED",
+                "偵測到柱子；試行版的立面與 3D 尚未扣除柱位，相關尺寸請現場確認。",
+                [c.id for c in columns[:50]],
             )
-    suggestion = None if candidates else suggest_scale(raw.area_labels, rooms, k)
-
-    # ---- columns & annotations -------------------------------------------
-    columns = [
-        s.Column(id=f"c{i + 1}", polygon=[mm_pt(mm(p.t())) for p in c.polygon])
-        for i, c in enumerate(raw.columns)
-    ]
-    if columns:
-        warn(
-            "COLUMN_NOT_MODELED",
-            "偵測到柱子；試行版的立面與 3D 尚未扣除柱位，相關尺寸請現場確認。",
-            [c.id for c in columns[:50]],
-        )
-    annotations = []
-    for r in sc.readings:
-        if r.value_mm is None:
-            continue
-        measured = r.length_px * k
-        annotations.append(
-            s.DimensionAnnotation(
-                text=r.text[:40],
-                value_mm=round(r.value_mm),
-                a=mm_pt(mm(r.a)),
-                b=mm_pt(mm(r.b)),
-                axis=r.axis,
-                used_for_scale=r.inlier and sc.method == "dimension_text",
-                residual_pct=round((r.value_mm - measured) / r.value_mm * 100, 2),
+        annotations = []
+        for r in sc.readings:
+            if r.value_mm is None:
+                continue
+            measured = r.length_px * k
+            annotations.append(
+                s.DimensionAnnotation(
+                    text=r.text[:40],
+                    value_mm=round(r.value_mm),
+                    a=mm_pt(mm(r.a)),
+                    b=mm_pt(mm(r.b)),
+                    axis=r.axis,
+                    used_for_scale=not applied and r.inlier and sc.method == "dimension_text",
+                    residual_pct=round((r.value_mm - measured) / r.value_mm * 100, 2),
+                )
             )
+
+        plan = s.PlanV1(
+            id=plan_id,
+            name=name,
+            defaults=defaults,
+            source=s.Source(
+                image_id=image_id,
+                crop=crop,
+                width_px=image_width,
+                height_px=image_height,
+                transform=s.Transform(mm_per_px=k, origin_px=s.PxPoint(x=ox, y=oy)),
+                scale_method="user_area" if applied else sc.method,
+                scale_confidence=1 if applied else sc.confidence,
+            ),
+            walls=walls,
+            openings=openings,
+            rooms=rooms,
+            furniture=furniture or None,
+            columns=columns,
+            annotations=annotations,
+            extraction=s.Extraction(
+                provider=provider,  # type: ignore[arg-type]
+                model=model,
+                at=now,
+                image_sha256=image_sha256,
+                prompt_version=prompt_version,
+                needs_calibration=not applied and sc.method != "user_calibration",
+                area_labels=raw.area_labels or None,
+                scale_suggestion=suggestion,
+                unit_candidates=candidates or None,
+                warnings=warnings[: s.MAX_WARNINGS],
+                unplaced_openings=unplaced,
+            ),
+            meta=s.Meta(created_at=created_at, updated_at=now),
+        )
+        # Round-trip through validation so the draft is guaranteed structurally valid.
+        plan = s.PlanV1.model_validate(plan.model_dump(by_alias=True))
+        return PostprocessResult(plan=plan, origin_px=origin_px)
+
+    k = sc.mm_per_px
+    baseline = build(k)
+    if area is None:
+        return baseline
+
+    def fallback(code: str, message: str) -> PostprocessResult:
+        extraction = baseline.plan.extraction
+        assert extraction is not None
+        extraction.warnings = [s.PlanWarning(code=code, message=message), *extraction.warnings][
+            : s.MAX_WARNINGS
+        ]
+        return baseline
+
+    measured = sum(map(area_m2, baseline.plan.rooms))
+    if measured <= 0:
+        return fallback(
+            "AREA_SCALE_NO_ROOMS",
+            "無法依坪數換算比例尺：圖面未辨識出封閉空間，已沿用原本的比例推估，請在平面校正手動校正。",
         )
 
-    plan = s.PlanV1(
-        id=plan_id,
-        name=name,
-        defaults=defaults,
-        source=s.Source(
-            image_id=image_id,
-            crop=crop,
-            width_px=image_width,
-            height_px=image_height,
-            transform=s.Transform(mm_per_px=k, origin_px=s.PxPoint(x=ox, y=oy)),
-            scale_method=sc.method,
-            scale_confidence=sc.confidence,
-        ),
-        walls=walls,
-        openings=openings,
-        rooms=rooms,
-        furniture=furniture or None,
-        columns=columns,
-        annotations=annotations,
-        extraction=s.Extraction(
-            provider=provider,  # type: ignore[arg-type]
-            model=model,
-            at=now,
-            image_sha256=image_sha256,
-            prompt_version=prompt_version,
-            needs_calibration=sc.method != "user_calibration",
-            area_labels=raw.area_labels or None,
-            scale_suggestion=suggestion,
-            unit_candidates=candidates or None,
-            warnings=warnings[: s.MAX_WARNINGS],
-            unplaced_openings=unplaced,
-        ),
-        meta=s.Meta(created_at=created_at, updated_at=now),
+    # Recompute clear polygons after thickness clamping and millimetre snapping.
+    for _ in range(5):
+        px_area = measured * 1e6 / k**2
+        k = math.sqrt(area.m2 * 1e6 / px_area)
+        if not 0.5 <= k <= 10000 or extent_px * k > s.MAX_COORD:
+            break
+        try:
+            candidate = build(k, applied=True)
+        except ValueError:
+            # Other geometry (e.g. annotations) may exceed schema limits too.
+            break
+        measured = sum(map(area_m2, candidate.plan.rooms))
+        if measured <= 0:
+            break
+        if abs(measured / area.m2 - 1) <= 0.001:
+            return candidate
+    else:
+        if abs(measured / area.m2 - 1) < 0.01:
+            return candidate
+    return fallback(
+        "AREA_SCALE_OUT_OF_RANGE",
+        "依坪數換算出的比例尺超出合理範圍，已沿用原本的比例推估，請確認坪數或在平面校正手動校正。",
     )
-    # Round-trip through validation so the draft is guaranteed structurally valid.
-    plan = s.PlanV1.model_validate(plan.model_dump(by_alias=True))
-    return PostprocessResult(plan=plan, origin_px=origin_px)

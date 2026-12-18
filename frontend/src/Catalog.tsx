@@ -11,7 +11,7 @@ export default function Catalog({
   place: (item: CatalogItem) => void
   drag: (item: CatalogItem | null) => void
 }) {
-  const [filters, set] = useState({ q: '', room_group: '', offset: '0' })
+  const [filters, set] = useState({ q: '', room_group: '' })
   const [page, show] = useState<CatalogPage>()
   const [facets, fill] = useState<CatalogFacets>()
   const [error, fail] = useState('')
@@ -25,16 +25,28 @@ export default function Catalog({
     const c = new AbortController()
     fail('')
     show(undefined)
-    const timer = setTimeout(
-      () =>
-        api
-          .catalog(filters, c.signal)
-          .then(show)
-          .catch((e) => {
-            if (!c.signal.aborted) fail(message(e))
-          }),
-      180,
-    )
+    async function load() {
+      const items: CatalogItem[] = []
+      while (!c.signal.aborted) {
+        const result = await api.catalog({ ...filters, limit: '100', offset: String(items.length) }, c.signal)
+        if (c.signal.aborted) return
+        items.push(...result.items)
+        if (items.length >= result.total || !result.items.length) {
+          // A room can span pages and non-adjacent runs of numbered slugs.
+          const rooms = [...new Set(items.map((item) => item.roomGroup))]
+          show({
+            ...result,
+            items: rooms.flatMap((room) => items.filter((item) => item.roomGroup === room)),
+          })
+          return
+        }
+      }
+    }
+    const timer = setTimeout(() => {
+      load().catch((e) => {
+        if (!c.signal.aborted) fail(message(e))
+      })
+    }, 180)
     return () => {
       clearTimeout(timer)
       c.abort()
@@ -42,22 +54,25 @@ export default function Catalog({
   }, [filters])
   return (
     <section className="catalog">
-      <h3>家具目錄</h3>
+      <h3>家具目錄 {page && <small>共 {page.total} 件</small>}</h3>
       <input
         placeholder="搜尋家具、空間或風格"
         maxLength={120}
         value={filters.q}
-        onChange={(e) => set({ ...filters, q: e.target.value, offset: '0' })}
+        onChange={(e) => set({ ...filters, q: e.target.value })}
       />
       <div className="row">
         <select
           aria-label="家具空間"
           value={filters.room_group}
-          onChange={(e) => set({ ...filters, room_group: e.target.value, offset: '0' })}
+          onChange={(e) => set({ ...filters, room_group: e.target.value })}
         >
           <option value="">所有空間</option>
           {facets?.roomGroups?.map((room) => (
-            <option key={room}>{room}</option>
+            <option key={room} value={room}>
+              {room}
+              {facets.roomCounts?.[room] != null && `（${facets.roomCounts[room]} 件）`}
+            </option>
           ))}
         </select>
       </div>
@@ -99,24 +114,6 @@ export default function Catalog({
           </article>
         </Fragment>
       ))}
-      {page && page.total > page.limit && (
-        <div className="row">
-          {[-1, 1].map((i) => (
-            <button
-              key={i}
-              disabled={i < 0 ? !page.offset : page.offset + page.limit >= page.total}
-              onClick={() =>
-                set({
-                  ...filters,
-                  offset: String(page.offset + i * page.limit),
-                })
-              }
-            >
-              {i < 0 ? '上一頁' : '下一頁'}
-            </button>
-          ))}
-        </div>
-      )}
     </section>
   )
 }

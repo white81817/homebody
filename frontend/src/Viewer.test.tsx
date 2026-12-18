@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { create, act } from '@react-three/test-renderer'
-import { Box3, type Camera, Vector3 } from 'three'
+import { Box3, type Camera, type Mesh, type MeshStandardMaterial, Vector3 } from 'three'
 import { readFileSync } from 'node:fs'
 import { Architecture, Walker, Orbit } from './Viewer'
 import { buildSpace } from './lib/plan/space'
 import { api } from './lib/api'
-import type { CatalogItem, PlanV1 } from './lib/plan/types.gen'
+import type { CatalogItem, FurnitureInstance, PlanV1 } from './lib/plan/types.gen'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 const plan: PlanV1 = JSON.parse(readFileSync('../backend/fixtures/sample_2r2l.expected.json', 'utf8'))
@@ -102,7 +102,14 @@ it('keeps every built-in parametric model inside the saved footprint, including 
       {items.map(({ id }) => (
         <FurnitureModel
           key={id}
-          item={{ id, catalogId: id, rotation: 0, at: { x: 0, y: 0 }, size: { w: 1300, d: 750, h: 950 } }}
+          item={{
+            id,
+            catalogId: id,
+            rotation: 0,
+            at: { x: 0, y: 0 },
+            size: { w: 1300, d: 750, h: 950 },
+            color: '#123abc',
+          }}
           selected={false}
         />
       ))}
@@ -113,6 +120,11 @@ it('keeps every built-in parametric model inside the saved footprint, including 
   })
   for (const { id, model } of items) {
     const node = scene.scene.find((n) => n.instance.userData.itemId === id)
+    const painted = node.findAllByType('Mesh').some((part) => {
+      const material = (part.instance as Mesh).material as MeshStandardMaterial
+      return material.color.getHexString() === '123abc'
+    })
+    expect(painted, id).toBe(true)
     const bounds = new Box3().setFromObject(node.instance)
     expect(bounds.min.toArray(), id).toEqual([
       expect.closeTo(-0.65),
@@ -127,5 +139,40 @@ it('keeps every built-in parametric model inside the saved footprint, including 
     if (model.kind === 'parametric' && model.primitive !== 'box')
       expect(node.children.length, id).toBeGreaterThan(1)
   }
+  await scene.unmount()
+})
+
+it('changes only the primary finish and restores its default PBR values', async () => {
+  const { default: FurnitureModel } = await import('./FurnitureModel')
+  vi.spyOn(api, 'item').mockResolvedValue({
+    model: { kind: 'parametric', primitive: 'chair' },
+  } as CatalogItem)
+  const item = {
+    id: 'chair',
+    catalogId: 'finish-test',
+    rotation: 0,
+    at: { x: 0, y: 0 },
+    size: { w: 500, d: 550, h: 800 },
+  }
+  const model = (appearance: Partial<FurnitureInstance>) => (
+    <FurnitureModel item={{ ...item, ...appearance }} selected={false} />
+  )
+  const scene = await create(model({}))
+  const surfaces = () =>
+    scene.scene.findAllByType('Mesh').map((node) => {
+      const m = (node.instance as Mesh).material as MeshStandardMaterial
+      return [m.color.getHexString(), m.roughness, m.metalness, m.opacity, m.transparent, m.depthWrite]
+    })
+  const initial = surfaces()
+  expect(initial[0]).toEqual(['f1e9dc', 0.85, 0, 1, false, true])
+  await scene.update(model({ color: '#123456' }))
+  expect(surfaces()[0]).toEqual(['123456', 0.85, 0, 1, false, true])
+  await scene.update(model({ material: 'metal' }))
+  expect(surfaces()[0]).toEqual(['a3a7a6', 0.3, 0.85, 1, false, true])
+  await scene.update(model({ color: '#6F1710', material: 'glass' }))
+  expect(surfaces()[0]).toEqual(['6f1710', 0.05, 0, 0.4, true, false])
+  expect(surfaces().at(-1)).toEqual(initial.at(-1))
+  await scene.update(model({}))
+  expect(surfaces()).toEqual(initial)
   await scene.unmount()
 })

@@ -44,7 +44,7 @@ def search(
 @router.get("/facets")
 def facets(request: Request) -> CatalogFacets:
     styles, categories, groups = request.app.state.catalog.facets()
-    return CatalogFacets(styles=styles, categories=categories, room_groups=groups)
+    return CatalogFacets(styles=styles, categories=categories, room_groups=list(groups), room_counts=groups)
 
 
 @router.get("/{item_id}")

@@ -358,6 +358,11 @@ class FurnitureInstance(Model):
     """Editable millimetre snapshot, independent of later catalogue updates."""
     elevation: Annotated[int, Field(ge=0, le=20_000)] = 0
     label: Annotated[str, Field(max_length=120)] | None = None
+    color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
+    material: (
+        Literal["fabric", "leather", "wood_light", "wood_walnut", "stone", "matte_lacquer", "metal", "glass"]
+        | None
+    ) = None
 
 
 class Meta(Model):

@@ -525,7 +525,14 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
             })}
           {live.furniture?.map((f) => {
             const { w, d } = f.size
-            const color = clashes(f, walls) ? '#d32929' : selection === f.id ? '#6F1710' : '#866646'
+            const fill = f.color ? `color-mix(in srgb, ${f.color} 55%, white)` : '#f4d7ad'
+            const color = clashes(f, walls)
+              ? '#d32929'
+              : selection === f.id
+                ? '#6F1710'
+                : f.color
+                  ? '#3B4553'
+                  : '#866646'
             return (
               <g key={f.id} transform={'translate(' + pt(f.at) + ') rotate(' + f.rotation + ')'}>
                 <rect
@@ -535,7 +542,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
                   y={-d / 2}
                   width={w}
                   height={d}
-                  fill="#f4d7ad"
+                  fill={fill}
                   stroke={color}
                   strokeWidth={unit * 2}
                 />
@@ -551,7 +558,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
                 <text
                   pointerEvents="none"
                   paintOrder="stroke"
-                  stroke="#f4d7ad"
+                  stroke={fill}
                   strokeWidth={unit * 3}
                   fontSize={Math.min(unit * 12, d * 0.55, w / Math.max(1, f.label?.length ?? 1))}
                   textAnchor="middle"

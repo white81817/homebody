@@ -11,6 +11,7 @@ import {
 } from './lib/plan/edit'
 import { ROOM_TYPE_LABELS, type RoomType, ROOM_NAME_PRESETS } from './lib/plan/roomTypes'
 import { angle, replaceItem } from './lib/furniture/snap'
+import type { FurnitureInstance } from './lib/plan/types.gen'
 import type { Tools } from './Workspace'
 
 function Field({
@@ -49,7 +50,95 @@ function Field({
     </label>
   )
 }
-export function FurnitureTools({ plan, commit, selection, select }: Tools) {
+const swatches = [
+  ['奶油白', '#F2EDE4'],
+  ['暖沙米', '#DDD3C3'],
+  ['燕麥灰', '#B8B2A6'],
+  ['莫蘭迪灰', '#7D848D'],
+  ['深岩灰', '#3B4553'],
+  ['焦糖棕', '#A46B43'],
+  ['胡桃深木', '#5C4033'],
+  ['原木淺橡', '#C9A77D'],
+  ['鼠尾草綠', '#7E9382'],
+  ['霧霾藍', '#6E8499'],
+  ['酒紅點綴', '#6F1710'],
+  ['霧黑', '#26292E'],
+]
+const materials = [
+  ['fabric', '布藝'],
+  ['leather', '皮革'],
+  ['wood_light', '淺原木'],
+  ['wood_walnut', '胡桃木'],
+  ['stone', '岩板／石材'],
+  ['matte_lacquer', '霧面烤漆'],
+  ['metal', '金屬'],
+  ['glass', '玻璃'],
+] as const
+
+function FurnitureAppearance({
+  item,
+  plan,
+  commit,
+}: Pick<Tools, 'plan' | 'commit'> & { item: FurnitureInstance }) {
+  function update(changes: Pick<FurnitureInstance, 'color' | 'material'>) {
+    const next = { ...item, ...changes }
+    if (!next.color) delete next.color
+    if (!next.material) delete next.material
+    commit(replaceItem(plan, next))
+  }
+  return (
+    <section className="appearance">
+      <h3>外觀顏色與材質</h3>
+      <div className="swatches" role="group" aria-label="顏色">
+        {swatches.map(([name, color]) => (
+          <button
+            key={color}
+            aria-label={name}
+            title={name}
+            aria-pressed={item.color?.toUpperCase() === color}
+            style={{ backgroundColor: color }}
+            onClick={() => update({ color })}
+          />
+        ))}
+      </div>
+      <div className="custom-color">
+        <label>
+          <input
+            type="color"
+            value={item.color ?? '#F2EDE4'}
+            onChange={(e) => update({ color: e.target.value })}
+          />
+          自訂顏色
+        </label>
+        <button
+          disabled={!item.material && !item.color}
+          onClick={() => update({ color: null, material: null })}
+        >
+          恢復預設
+        </button>
+      </div>
+      <div className="materials" role="group" aria-label="材質">
+        {materials.map(([value, label]) => (
+          <button
+            key={value}
+            aria-pressed={item.material === value}
+            onClick={() => update({ material: item.material === value ? null : value })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function FurnitureTools({
+  plan,
+  commit,
+  selection,
+  select,
+  appearance,
+}: Tools & { appearance?: boolean }) {
   const f = plan.furniture?.find((x) => x.id === selection)
   if (!f) return null
   return (
@@ -76,13 +165,17 @@ export function FurnitureTools({ plan, commit, selection, select }: Tools) {
         <button
           title="移除家具 (Delete)"
           onClick={() => {
-            commit({ ...plan, furniture: plan.furniture?.filter((x) => x.id !== selection) })
+            commit({
+              ...plan,
+              furniture: plan.furniture?.filter((x) => x.id !== selection),
+            })
             select('')
           }}
         >
           <Trash2 />
         </button>
       </div>
+      {appearance && <FurnitureAppearance item={f} plan={plan} commit={commit} />}
     </div>
   )
 }
@@ -221,6 +314,7 @@ export default function Inspector(tools: Tools) {
           value={f.elevation ?? 0}
           change={(elevation) => commit(replaceItem(plan, { ...f, elevation }))}
         />
+        <FurnitureAppearance item={f} plan={plan} commit={commit} />
         <p>拖曳圓點旋轉，按住 Shift 可自由旋轉或暫停靠牆吸附。紅框表示家具與牆重疊。</p>
       </section>
     )

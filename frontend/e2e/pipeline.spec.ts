@@ -193,7 +193,7 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   await click(page, '家具')
   const items = page.locator('aside.catalog article, aside .catalog article')
   await expect(items.first()).toBeVisible()
-  await expect(items).toHaveCount(30)
+  await expect(items).toHaveCount(115)
   await expect(page.locator('.catalog h4')).toHaveText([
     '客廳',
     '餐廳',
@@ -206,10 +206,10 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   await expect(page.locator('.catalog')).not.toContainText(/IKEA|前往商店|NT\$/)
   const group = page.getByLabel('家具空間')
   await group.selectOption('衛浴')
-  await expect(items).toHaveCount(4)
+  await expect(items).toHaveCount(12)
   await expect(page.locator('.catalog [data-symbol=toilet]')).toBeVisible()
   await group.selectOption('臥室')
-  await expect(items).toHaveCount(6)
+  await expect(items).toHaveCount(20)
   await shot(page, 'catalog')
   const pick = { id: 'bed-double', nameZh: '軟包低床架標準雙人床' }
   await page
@@ -227,11 +227,21 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   expect(placed[0].size).toMatchObject({ w: 1580, d: 2000 })
   await expect(page.locator('.plan [data-symbol=bed]')).toBeVisible()
 
+  await page.getByTitle('鼠尾草綠').click()
+  await expect(page.locator('.plan [data-kind=item]')).toHaveAttribute('fill', /7E9382/)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(page.locator('.plan [data-kind=item]')).toHaveAttribute('fill', '#f4d7ad')
+  await page.getByTitle('鼠尾草綠').click()
+
   // …in 3D
   await nav(page, '3D 空間')
   await waitForCanvas(page)
   expect(await sceneItems(page)).toBe(1)
   await expect(page.locator('.itemtools')).toContainText(pick.nameZh)
+  await expect(page.getByTitle('鼠尾草綠')).toHaveAttribute('aria-pressed', 'true')
+  await click(page, '皮革')
+  await saved(page)
+  expect((await serverPlan(page)).furniture[0]).toMatchObject({ color: '#7E9382', material: 'leather' })
   await page.getByLabel('矮牆').check()
   await page.waitForTimeout(800)
   await shot(page, 'furniture-placed-3d')
@@ -261,6 +271,7 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   await page.reload()
   await nav(page, '平面校正')
   await expect(page.locator('aside')).toContainText('我的臥室')
+  await expect(page.locator('.plan [data-kind=item]')).toHaveAttribute('fill', /7E9382/)
   await expect(page.locator('.plan [data-kind=item]')).toHaveCount(1)
   expect(errors).toEqual([])
 })

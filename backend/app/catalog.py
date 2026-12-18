@@ -55,6 +55,23 @@ class ParametricModel(Model):
         "pantry",
         "vanity",
         "stool",
+        "beanbag",
+        "bench",
+        "tv_screen",
+        "bookshelf",
+        "rug",
+        "plant",
+        "pendant",
+        "bunk",
+        "crib",
+        "dresser",
+        "mirror",
+        "piano",
+        "appliance",
+        "sink_cabinet",
+        "towel_rack",
+        "cat_tree",
+        "pet_bed",
     ]
     params: dict[Id, float | bool | Text] = Field(default_factory=dict, max_length=32)
 
@@ -109,6 +126,11 @@ LEGACY = SEED.with_name("legacy_catalog.json")
 
 def _search_key(value: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", value.casefold()) if not unicodedata.combining(c))
+
+
+# Sort the numbered menu numerically past 99. Imported, unnumbered slugs follow it.
+_MENU_NUMBER = "CASE WHEN slug GLOB '[0-9]*-*' THEN CAST(slug AS INTEGER) ELSE 2147483647 END"
+_MENU_ORDER = f"{_MENU_NUMBER}, slug"
 
 
 class Catalog:
@@ -201,7 +223,7 @@ class Catalog:
         with self.db.conn() as c:
             rows = c.execute(
                 "SELECT item_json FROM catalog WHERE retired=0 AND id IN "
-                "(SELECT value FROM json_each(?)) ORDER BY slug",
+                "(SELECT value FROM json_each(?)) ORDER BY " + _MENU_ORDER,
                 (json.dumps(sorted(ids)),),
             )
             return [CatalogItem.model_validate_json(row[0]) for row in rows]
@@ -214,7 +236,7 @@ class Catalog:
             ).fetchone()[0]
         return count == len(ids)
 
-    def facets(self) -> tuple[list[str], list[str], list[str]]:
+    def facets(self) -> tuple[list[str], list[str], dict[str, int]]:
         with self.db.conn() as c:
             styles = c.execute(
                 "SELECT DISTINCT value FROM catalog,json_each(item_json,'$.styleTags') "
@@ -224,10 +246,15 @@ class Catalog:
                 "SELECT DISTINCT json_extract(item_json,'$.category') FROM catalog WHERE retired=0 ORDER BY 1"
             )
             groups = c.execute(
-                "SELECT coalesce(json_extract(item_json,'$.roomGroup'),'其他') AS room FROM catalog "
-                "WHERE retired=0 GROUP BY room ORDER BY min(slug)"
+                "SELECT coalesce(json_extract(item_json,'$.roomGroup'),'其他') AS room, count(*) "
+                "FROM catalog WHERE retired=0 GROUP BY room "
+                f"ORDER BY min({_MENU_NUMBER}), min(slug)"
             )
-            return [row[0] for row in styles], [row[0] for row in categories], [row[0] for row in groups]
+            return (
+                [row[0] for row in styles],
+                [row[0] for row in categories],
+                {row[0]: row[1] for row in groups},
+            )
 
     def search(
         self,
@@ -259,7 +286,7 @@ class Catalog:
             c.execute("BEGIN")
             total = c.execute("SELECT count(*) FROM catalog" + where, args).fetchone()[0]
             rows = c.execute(
-                "SELECT item_json FROM catalog" + where + " ORDER BY slug LIMIT ? OFFSET ?",
+                "SELECT item_json FROM catalog" + where + " ORDER BY " + _MENU_ORDER + " LIMIT ? OFFSET ?",
                 [*args, limit, offset],
             ).fetchall()
         return [CatalogItem.model_validate_json(row[0]) for row in rows], total

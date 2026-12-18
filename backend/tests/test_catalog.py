@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app.catalog import LEGACY, SEED, Catalog, CatalogItem
 from app.db import Database
+from app.plan.schema import FurnitureInstance
 
 ROWS = json.loads(SEED.read_text())
 
@@ -18,9 +19,58 @@ def client(tmp_path):
         yield c
 
 
-def test_seed_facets_and_detail(client):
+def all_items(client):
     page = client.get("/api/catalog").json()
-    assert page["total"] == len(page["items"]) == len({i["nameZh"] for i in page["items"]}) == 30
+    assert page["limit"] == len(page["items"]) == 50
+    for offset in range(50, page["total"], 50):
+        page["items"].extend(client.get("/api/catalog", params={"offset": offset}).json()["items"])
+    return page
+
+
+def test_seed_facets_and_detail(client):
+    page = all_items(client)
+    assert 105 <= page["total"] == len(page["items"]) <= 115
+    for key in ("id", "slug", "nameZh"):
+        assert len({i[key] for i in page["items"]}) == page["total"]
+    originals = [
+        "sofa-2",
+        "sofa-3",
+        "sofa-l",
+        "lounge-chair",
+        "coffee-table",
+        "tv-console",
+        "dining-4",
+        "dining-6",
+        "dining-chair",
+        "sideboard",
+        "bed-single",
+        "bed-double",
+        "bed-queen",
+        "nightstand",
+        "wardrobe",
+        "vanity-desk",
+        "desk",
+        "office-chair",
+        "bookcase",
+        "kitchen-counter",
+        "island",
+        "bar-stool",
+        "fridge",
+        "washer",
+        "toilet",
+        "basin",
+        "shower",
+        "bathtub",
+        "shoe-cabinet",
+        "storage",
+    ]
+    assert [i["id"] for i in page["items"][:30]] == originals
+    for n, row in enumerate(ROWS, 1):
+        item = CatalogItem.model_validate(row)
+        assert item.slug == f"{n:02d}-{item.id}"
+        assert item.model.primitive != "box"
+        if n > 30:
+            assert item.updated_at.isoformat() == "2026-12-19T12:00:00+08:00"
     for item in page["items"]:
         assert item["productUrl"] is item["price"] is item["brand"] is None
         assert item["model"]["kind"] == "parametric"
@@ -33,6 +83,9 @@ def test_seed_facets_and_detail(client):
     assert all(item["styleTags"] for item in page["items"])
     assert facets["roomGroups"] == ["客廳", "餐廳", "臥室", "書房", "廚房與家電", "衛浴", "玄關與收納"]
     assert [i["id"] for i in page["items"]] == [row["id"] for row in ROWS]
+    assert facets["roomCounts"] == {
+        room: sum(row["room_group"] == room for row in ROWS) for room in facets["roomGroups"]
+    }
     assert {"shelf", "sofa", "bed", "chair"} <= set(facets["categories"])
 
 
@@ -48,21 +101,22 @@ def test_search_and_pagination(client):
         ("洗手台", "basin"),
         ("高腳椅", "bar-stool"),
     ]:
-        assert [i["id"] for i in page(q=q)["items"]] == [item_id]
+        assert item_id in [i["id"] for i in page(q=q)["items"]]
     assert {"sofa-2", "lounge-chair", "bathtub"} <= {i["id"] for i in page(q="奶油風")["items"]}
     assert page(style="奶油風")["total"] == page(q="奶油風")["total"]
-    assert page(room_group="衛浴")["total"] == 4
+    assert page(room_group="衛浴")["total"] == page(q="衛浴")["total"] == 12
+    assert page(q="tv_screen")["total"] == 3
     filters = dict(q="雙人床", category="bed", room_group="臥室")
     a, b = page(**filters, limit=1), page(**filters, limit=1, offset=1)
-    assert a["total"] == b["total"] == 2
+    assert a["total"] == b["total"] == 3
     assert [(p["items"][0]["widthMm"], p["items"][0]["depthMm"]) for p in (a, b)] == [
         (1580, 2000),
         (1880, 2000),
     ]
     assert page(**filters, min_price=0)["total"] == 0
-    assert page(**filters, offset=2)["items"] == []
+    assert page(**filters, offset=3)["items"] == []
     assert page(q="沙發", style="工業風")["total"] == 0
-    assert page(q="沙發")["total"] == 4
+    assert page(q="沙發")["total"] >= 8
     assert page(q="沙發", category="bed")["total"] == 0
     for bad in [dict(limit=101), dict(offset=-1), dict(min_price=100, max_price=1)]:
         assert client.get("/api/catalog", params=bad).status_code == 422
@@ -87,7 +141,7 @@ def test_snapshot_survives_upsert_and_restart(tmp_path):
         ]
         body = dict(plan=plan, version=1)
         assert client.put(path, headers=h, json=body).json()["error"]["code"] == "UNKNOWN_CATALOG_ID"
-        plan["furniture"][0]["catalogId"] = row["id"]
+        plan["furniture"][0].update(catalogId=row["id"], color="#6F1710", material="leather")
         assert client.put(path, headers=h, json=body).status_code == 200
     incoming = dict(row, width_mm=780, id="different", price=2400, price_verified=True, style_tags=["北歐"])
     feed = tmp_path / "feed.json"
@@ -176,8 +230,8 @@ def test_legacy_projects_round_trip(tmp_path, upgrade):
         ]
         assert c.put(path, headers=h, json=dict(plan=plan, version=1)).status_code == 200
     with client_for(settings) as c:
-        assert c.get("/api/catalog").json()["total"] == 30
-        assert "lamp" not in c.get("/api/catalog/facets").json()["categories"]
+        assert c.get("/api/catalog").json()["total"] == len(ROWS)
+        assert not any(i["id"].startswith("ikea-") for i in all_items(c)["items"])
         for i in old:
             assert c.get("/api/catalog/" + i.id).json()["model"]["primitive"] == i.model.primitive
         saved = c.get(path, headers=h).json()
@@ -219,7 +273,7 @@ def test_restart_refreshes_stale_builtin_rows_in_place(tmp_path):
             )
         ]
         assert c.put(path, headers=h, json=dict(plan=plan, version=1)).status_code == 200
-        page = c.get("/api/catalog").json()
+        page = all_items(c)
         assert [(i["id"], i["slug"], i["nameZh"]) for i in page["items"]] == [
             (r["id"], r["slug"], r["name_zh"]) for r in ROWS
         ]
@@ -228,3 +282,28 @@ def test_restart_refreshes_stale_builtin_rows_in_place(tmp_path):
         saved = c.get(path, headers=h).json()["plan"]["furniture"][0]
         assert saved["label"] == "電視櫃" and saved["size"] == dict(w=1800, d=400, h=450)
         assert saved["elevation"] == 0
+
+
+def test_instance_appearance():
+    base = dict(
+        id="f1",
+        catalogId="sofa-2",
+        at=dict(x=0, y=0),
+        rotation=0,
+        size=dict(w=1700, d=950, h=780),
+        elevation=0,
+    )
+    plain = FurnitureInstance.model_validate(base)
+    assert plain.color is plain.material is None
+    assert plain.model_dump(exclude_none=True, by_alias=True) == base
+    styled = FurnitureInstance(**base, color="#aA125F", material="wood_light")
+    assert FurnitureInstance.model_validate_json(styled.model_dump_json()) == styled
+    for invalid in [
+        dict(color="#fff"),
+        dict(color="#ZZZZZZ"),
+        dict(color="012345"),
+        dict(color="#12345678"),
+        dict(material="plastic"),
+    ]:
+        with pytest.raises(ValidationError):
+            FurnitureInstance(**base, **invalid)

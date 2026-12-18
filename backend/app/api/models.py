@@ -160,6 +160,7 @@ class CatalogFacets(Model):
     styles: list[str]
     categories: list[str]
     room_groups: list[str]
+    room_counts: dict[str, int] = Field(default_factory=dict)
 
 
 # --- accounts / credits / payments -----------------------------------------

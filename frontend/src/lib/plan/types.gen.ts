@@ -46,6 +46,7 @@ export interface CatalogFacets {
   styles: string[];
   categories: string[];
   roomGroups: string[];
+  roomCounts?: Record<string, number>;
 }
 
 export interface CatalogItem {
@@ -239,6 +240,8 @@ export interface FurnitureInstance {
   size: FurnitureSize;
   elevation?: number;
   label?: string | null;
+  color?: string | null;
+  material?: "fabric" | "leather" | "wood_light" | "wood_walnut" | "stone" | "matte_lacquer" | "metal" | "glass" | null;
 }
 
 export interface FurnitureSize {
@@ -415,7 +418,7 @@ export interface OrderResponse {
 
 export interface ParametricModel {
   kind: "parametric";
-  primitive: "box" | "sofa" | "bed" | "shelf" | "table" | "chair" | "wardrobe" | "desk" | "lamp" | "sectional" | "tv" | "cabinet" | "drawers" | "office" | "counter" | "island" | "fridge" | "washer" | "toilet" | "basin" | "shower" | "bathtub" | "shoe" | "armchair" | "coffee" | "pantry" | "vanity" | "stool";
+  primitive: "box" | "sofa" | "bed" | "shelf" | "table" | "chair" | "wardrobe" | "desk" | "lamp" | "sectional" | "tv" | "cabinet" | "drawers" | "office" | "counter" | "island" | "fridge" | "washer" | "toilet" | "basin" | "shower" | "bathtub" | "shoe" | "armchair" | "coffee" | "pantry" | "vanity" | "stool" | "beanbag" | "bench" | "tv_screen" | "bookshelf" | "rug" | "plant" | "pendant" | "bunk" | "crib" | "dresser" | "mirror" | "piano" | "appliance" | "sink_cabinet" | "towel_rack" | "cat_tree" | "pet_bed";
   params?: Record<string, number | boolean | string>;
 }
 

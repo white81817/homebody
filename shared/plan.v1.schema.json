@@ -357,6 +357,41 @@
           ],
           "default": null,
           "title": "Label"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Color"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "enum": [
+                "fabric",
+                "leather",
+                "wood_light",
+                "wood_walnut",
+                "stone",
+                "matte_lacquer",
+                "metal",
+                "glass"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material"
         }
       },
       "required": [

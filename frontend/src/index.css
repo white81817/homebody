@@ -1130,3 +1130,70 @@ input[type='number'], .measure p, .catalog small {
 .import-area [role='alert'] { background: white; color: #6f1710; padding: 0; }
 .import-area small { font-size: 13px; line-height: 1.5; }
 .title-area { margin: 10px 0; }
+
+.viewer .itemtools {
+  width: min(290px, calc(100% - 40px));
+  max-height: calc(100% - 155px);
+  overflow-y: auto;
+}
+section.appearance {
+  display: block;
+  margin: 14px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--edge);
+  border-bottom: none;
+  font-size: 13px;
+  color: #3b4553;
+}
+.appearance h3 {
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  justify-items: center;
+  gap: 9px 4px;
+}
+.swatches button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #3b455333;
+  padding: 0;
+}
+.swatches button:hover,
+.swatches button[aria-pressed='true'] {
+  outline: 2px solid #6f1710;
+  outline-offset: 2px;
+}
+.materials, .custom-color, .custom-color label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.custom-color {
+  margin: 12px 0;
+  justify-content: space-between;
+}
+.custom-color label,
+.custom-color label input[type='color'] {
+  margin: 0;
+}
+.custom-color label input[type='color'] {
+  width: 30px;
+  height: 28px;
+  padding: 1px;
+  cursor: pointer;
+}
+.appearance .materials button, .appearance .custom-color button {
+  padding: 5px 8px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.materials button[aria-pressed='true'] {
+  color: #6f1710;
+  border-color: #6f1710;
+  background: #ebe4d7;
+}

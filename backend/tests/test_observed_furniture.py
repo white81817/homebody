@@ -18,6 +18,14 @@ from app.vision.raw import RawExtraction, bounds_errors, translate
 @pytest.mark.parametrize(
     "kind,expected",
     [
+        ("sofa", "sofa-2"),
+        ("bed", "bed-double"),
+        ("dining table", "dining-4"),
+        ("king_bed", "bed-king"),
+        ("壁掛電視 75 吋", "screen-75"),
+        ("左貴妃", "sofa-left"),
+        ("右貴妃", "sofa-l"),
+        ("wall_mirror", "entry-mirror"),
         ("sectional", "sofa-l"),
         ("L型沙發", "sofa-l"),
         ("茶几", "coffee-table"),
@@ -79,6 +87,10 @@ def floorplan(*kinds):
         ("流理台", "廚房", "kitchen"),
         ("馬桶", "衛浴", "bathroom"),
         ("desk", "書房", "study"),
+        ("piano", "書房", "study"),
+        ("wall_tv", "客廳", "living"),
+        ("crib", "主臥室", "bedroom"),
+        ("laundry_sink", "工作陽台", "balcony"),
         ("洗衣機", "工作陽台", "balcony"),
         ("shoe_cabinet", "玄關", "entrance"),
     ],
@@ -168,3 +180,13 @@ def test_no_closure_for_branches_or_disconnected_cycles(extra):
     edges = [((0, 3000), (0, 0)), ((0, 0), (4000, 0)), ((4000, 0), (4000, 3000))]
     walls = [FinalWall(f"w{i}", a, b, 120, "interior") for i, (a, b) in enumerate(edges + extra)]
     assert _closing_wall(walls) is None
+
+
+def test_explicit_variants_and_elevation():
+    assert match_catalog_item(FurnitureObservation("bed", 0, 0, label="king_bed")).id == "bed-king"
+    assert match_catalog_item(FurnitureObservation("sofa", 0, 0, width_mm=2880)).id == "sofa-4"
+    screen, light = place_observed_furniture(
+        [FurnitureObservation("wall_tv", 0, 0, width_mm=1450), FurnitureObservation("pendant", 0, 0)]
+    )
+    assert (screen.catalog_id, screen.elevation) == ("screen-65", 800)
+    assert light.elevation == 1550

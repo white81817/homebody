@@ -353,7 +353,7 @@ export default function Viewer(tools: Tools) {
           <RotateCcw />
         </button>
       </div>
-      {!inside && <FurnitureTools {...tools} />}
+      {!inside && <FurnitureTools {...tools} appearance />}
       <div className="hint">
         {inside
           ? 'WASD 或方向鍵移動 · 按住滑鼠拖曳轉頭 · Esc 結束漫遊 · 家具可穿越'

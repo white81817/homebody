@@ -44,6 +44,22 @@ test('鍵盤快捷鍵', async ({ page }) => {
   const plan = page.locator('svg.plan')
   await press('0')
   const box = (await plan.getAttribute('viewBox'))!
+  await click(page, '畫牆')
+  await page.keyboard.down('Space')
+  await expect(plan).toHaveCSS('cursor', 'grab')
+  await items.last().hover()
+  await page.mouse.down()
+  await expect(plan).toHaveCSS('cursor', 'grabbing')
+  const rect = (await items.last().boundingBox())!
+  await page.mouse.move(rect.x + rect.width / 2 + 40, rect.y + rect.height / 2)
+  await expect(plan).not.toHaveAttribute('viewBox', box)
+  await page.keyboard.up('Space')
+  await expect(plan).toHaveClass(/wall/)
+  const shifted = (await plan.getAttribute('viewBox'))!
+  await page.mouse.move(rect.x, rect.y)
+  await page.mouse.up()
+  await expect(plan).toHaveAttribute('viewBox', shifted)
+  await press('0')
   await press('=')
   await expect(plan).not.toHaveAttribute('viewBox', box)
   await press('0')

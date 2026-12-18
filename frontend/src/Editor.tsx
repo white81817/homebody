@@ -69,6 +69,7 @@ const modes = [
 type Mode = (typeof modes)[number][0]
 type Drag = {
   kind: 'node' | 'opening' | 'wall' | 'item' | 'rotate' | 'pan' | 'draw'
+  spacePointer?: number
   start: P
   id: string
   client: P
@@ -87,6 +88,8 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
   const [error, fail] = useState('')
   const [opacity, fade] = useState(0.58)
   const [mode, setMode] = useState<Mode>('select')
+  const [spacePan, setSpacePan] = useState(false)
+  const activeMode = spacePan ? 'pan' : mode
   const [type, setType] = useState<OpeningType>('door')
   const [catalog, show] = useState(false)
   const [start, begin] = useState<P>()
@@ -127,6 +130,48 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
       URL.revokeObjectURL(url)
     }
   }, [id, source])
+  useEffect(() => {
+    function isSpace(e: KeyboardEvent) {
+      return e.code === 'Space' || e.key === ' '
+    }
+    function hold(e: KeyboardEvent) {
+      if (
+        !isSpace(e) ||
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable]')) ||
+        document.querySelector(
+          'dialog[open], [role="dialog"]:not([hidden]), [aria-modal="true"]:not(dialog):not([hidden]), .measure',
+        )
+      )
+        return
+      e.preventDefault()
+      if (!e.repeat && !drag.current) setSpacePan(true)
+    }
+    function release() {
+      const pointer = drag.current?.spacePointer
+      if (pointer !== undefined) {
+        drag.current = undefined
+        if (svg.current?.hasPointerCapture(pointer)) svg.current.releasePointerCapture(pointer)
+      }
+      setSpacePan(false)
+    }
+    function up(e: KeyboardEvent) {
+      if (isSpace(e)) release()
+    }
+    window.addEventListener('keydown', hold)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('keydown', hold)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', release)
+    }
+  }, [])
   function applyScale(next: PlanV1) {
     if (next === plan) {
       fail('比例超出可用範圍，請重新選擇尺寸。')
@@ -208,8 +253,14 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
     const { kind, id = '', node } = (e.target as SVGElement).dataset
     const client: P = [e.clientX, e.clientY]
     e.currentTarget.setPointerCapture(e.pointerId)
-    if (mode === 'pan' || e.button === 1) {
-      drag.current = { kind: 'pan', id, start: p, client }
+    if (activeMode === 'pan' || e.button === 1) {
+      drag.current = {
+        kind: 'pan',
+        id,
+        start: p,
+        client,
+        spacePointer: spacePan ? e.pointerId : undefined,
+      }
       return
     }
     if (mode === 'wall' || mode === 'scale') {
@@ -237,7 +288,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
     const p = point(e)
     const d = drag.current
     if (release) drag.current = undefined
-    if (start && !end) move(mode === 'wall' ? snapPoint(plan, p, unit * 10, start) : p)
+    if (!spacePan && start && !end) move(mode === 'wall' ? snapPoint(plan, p, unit * 10, start) : p)
     if (!d) return
     const delta = sub(p, d.start)
     if (d.kind === 'pan') {
@@ -275,7 +326,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
       <div className="stage">
         <div className="bar">
           {modes.map(([m, label, Icon]) => (
-            <button key={m} className={mode === m ? 'active' : ''} onClick={() => tool(m)}>
+            <button key={m} className={activeMode === m ? 'active' : ''} onClick={() => tool(m)}>
               <Icon />
               {label}
             </button>
@@ -310,18 +361,21 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
               ))}
             </select>
           )}{' '}
-          {hints[mode]}
+          {hints[activeMode]}
           {start && ' Esc 取消'}
         </div>
         <svg
           ref={svg}
-          className={'plan ' + mode}
+          className={'plan ' + activeMode}
           viewBox={[box.x, box.y, box.w, box.h].join(' ')}
           onWheel={(e) => zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, point(e))}
           onPointerDown={down}
           onPointerMove={(e) => motion(e)}
           onPointerUp={(e) => motion(e, true)}
-          onPointerCancel={() => tool('select')}
+          onPointerCancel={() => {
+            if (spacePan) drag.current = undefined
+            else tool('select')
+          }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault()

@@ -1,3 +1,4 @@
+import BrandLabel from './BrandLabel'
 import {
   RouterProvider,
   createBrowserRouter,
@@ -24,8 +25,7 @@ import './index.css'
 function Brand() {
   return (
     <Link className="brand" to="/">
-      <img src="/favicon.svg" width="32" />
-      homebody
+      <BrandLabel />
     </Link>
   )
 }

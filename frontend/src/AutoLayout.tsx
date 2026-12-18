@@ -308,7 +308,7 @@ function Preview({ plan, variant }: { plan: PlanV1; variant: LayoutVariant }) {
           key={r.id}
           points={r.polygon.map(pt).join(' ')}
           fill="white"
-          stroke="#9db0a8"
+          stroke="#3B4553"
           strokeWidth={40}
         />
       ))}
@@ -319,7 +319,7 @@ function Preview({ plan, variant }: { plan: PlanV1; variant: LayoutVariant }) {
           y1={w.a.y}
           x2={w.b.x}
           y2={w.b.y}
-          stroke="#40574f"
+          stroke="#26303D"
           strokeWidth={w.thickness}
         />
       ))}
@@ -347,16 +347,16 @@ function Preview({ plan, variant }: { plan: PlanV1; variant: LayoutVariant }) {
             width={f.size.w}
             height={f.size.d}
             rx={50}
-            fill={fresh.has(f.id) ? '#73b99c' : '#bac0bf'}
-            stroke="#215846"
+            fill={fresh.has(f.id) ? '#EBE4D7' : '#bac0bf'}
+            stroke="#3B4553"
             strokeWidth={36}
           />
-          <g stroke="#215846">
+          <g stroke="#3B4553">
             <FurnitureSymbol item={f} />
           </g>
           <path
             d={'M' + -f.size.w / 2 + ' ' + -f.size.d / 2 + 'h' + f.size.w}
-            stroke="#215846"
+            stroke="#3B4553"
             strokeWidth={90}
           />
         </g>

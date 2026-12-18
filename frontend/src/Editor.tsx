@@ -362,7 +362,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
                   paintOrder="stroke"
                   stroke="white"
                   strokeWidth={unit * 5}
-                  fill="#1f2834"
+                  fill="#1B222C"
                   fontWeight="600"
                 >
                   {r.name}
@@ -379,7 +379,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
               y1={w.a.y}
               x2={w.b.x}
               y2={w.b.y}
-              stroke={selection === w.id ? '#e0713f' : w.needsReview ? '#ae3389' : '#283343'}
+              stroke={selection === w.id ? '#6F1710' : w.needsReview ? '#ae3389' : '#26303D'}
               strokeDasharray={w.needsReview ? `${unit * 10} ${unit * 5}` : undefined}
               strokeWidth={w.thickness}
               strokeLinecap={w.needsReview ? 'butt' : 'square'}
@@ -388,7 +388,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
           {live.openings?.map((o) => {
             const w = walls.find((w) => w.id === o.wallId)!
             const [a, b] = openingJambs(o, w)
-            const c = selection === o.id ? '#e0713f' : o.type === 'window' ? '#2487a2' : '#b07a36'
+            const c = selection === o.id ? '#6F1710' : o.type === 'window' ? '#2487a2' : '#b07a36'
             return (
               <g
                 key={o.id}
@@ -438,7 +438,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
           {residuals &&
             live.annotations?.map((a, i) => {
               const residual = a.residualPct ?? 0
-              const color = Math.abs(residual) > 2 ? '#b83e1b' : '#334154'
+              const color = Math.abs(residual) > 2 ? '#6F1710' : '#26303D'
               return (
                 <g key={i} pointerEvents="none" fill={color}>
                   <line x1={a.a.x} y1={a.a.y} x2={a.b.x} y2={a.b.y} stroke={color} strokeWidth={unit * 2} />
@@ -446,6 +446,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
                     x={(a.a.x + a.b.x) / 2}
                     y={(a.a.y + a.b.y) / 2}
                     textAnchor="middle"
+                    fontWeight="600"
                     fontSize={unit * 13}
                     paintOrder="stroke"
                     stroke="#fff"
@@ -458,7 +459,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
             })}
           {live.furniture?.map((f) => {
             const { w, d } = f.size
-            const color = clashes(f, walls) ? '#d32929' : selection === f.id ? '#dc702e' : '#866646'
+            const color = clashes(f, walls) ? '#d32929' : selection === f.id ? '#6F1710' : '#866646'
             return (
               <g key={f.id} transform={'translate(' + pt(f.at) + ') rotate(' + f.rotation + ')'}>
                 <rect
@@ -540,7 +541,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
               y1={start[1]}
               x2={(end ?? cursor)[0]}
               y2={(end ?? cursor)[1]}
-              stroke="#ed642d"
+              stroke="#6F1710"
               strokeWidth={unit * 4}
               strokeLinecap="round"
             />

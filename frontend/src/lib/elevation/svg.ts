@@ -49,23 +49,24 @@ export function elevationSvg(d: ElevationDrawing, plan: PlanV1, opts: SheetOptio
     out.push(`<text x="${f(x)}" y="${f(y)}" font-size="${size}" ${extra}>${esc(t)}</text>`)
 
   out.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET.w}mm" height="${SHEET.h}mm" viewBox="0 0 ${SHEET.w} ${SHEET.h}" font-family='${FONT}' data-elevation="${esc(d.id)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET.w}mm" height="${SHEET.h}mm" viewBox="0 0 ${SHEET.w} ${SHEET.h}" font-family='${FONT}' fill="#1B222C" data-elevation="${esc(d.id)}">`,
     `<style>
-.frame{fill:none;stroke:#000;stroke-width:.5}
-.thin{stroke:#000;stroke-width:.18;fill:none}
-.wall{fill:none;stroke:#000;stroke-width:.5}
-.floor{stroke:#000;stroke-width:.7}
-.open{fill:#fff;stroke:#000;stroke-width:.3}
-.glass{fill:none;stroke:#000;stroke-width:.15}
-.swing{stroke:#000;stroke-width:.18;stroke-dasharray:1.5 1;fill:none}
-.dim{stroke:#000;stroke-width:.15}
-.furn{fill:none;stroke:#555;stroke-width:.25}
-.furn-far{fill:none;stroke:#888;stroke-width:.2;stroke-dasharray:1 .8}
+text{font-variant-numeric:tabular-nums;font-weight:600}
+.frame{fill:none;stroke:#26303D;stroke-width:.5}
+.thin{stroke:#26303D;stroke-width:.18;fill:none}
+.wall{fill:none;stroke:#26303D;stroke-width:.5}
+.floor{stroke:#26303D;stroke-width:.7}
+.open{fill:#fff;stroke:#26303D;stroke-width:.3}
+.glass{fill:none;stroke:#26303D;stroke-width:.15}
+.swing{stroke:#26303D;stroke-width:.18;stroke-dasharray:1.5 1;fill:none}
+.dim{stroke:#26303D;stroke-width:.15}
+.furn{fill:none;stroke:#3B4553;stroke-width:.25}
+.furn-far{fill:none;stroke:#3B4553;stroke-width:.2;stroke-dasharray:1 .8}
 .key-room{fill:#eee;stroke:none}
-.key-cur{fill:#cfe3ff;stroke:none}
-.key-wall{stroke:#000;stroke-width:.35}
-.key-face{stroke:#d00;stroke-width:1}
-.arrow{fill:#d00}
+.key-cur{fill:#EBE4D7;stroke:none}
+.key-wall{stroke:#26303D;stroke-width:.35}
+.key-face{stroke:#6F1710;stroke-width:1}
+.arrow{fill:#6F1710}
 .dimtext{paint-order:stroke;stroke:white;stroke-width:.65}
 </style>`,
     `<rect class="frame" x="8" y="8" width="${SHEET.w - 16}" height="${SHEET.h - 16}"/>`,
@@ -125,7 +126,7 @@ export function elevationSvg(d: ElevationDrawing, plan: PlanV1, opts: SheetOptio
         Y(fu.y1) + 4,
         (fu.against ? '' : '投影 ') + fu.label,
         2,
-        'text-anchor="middle" fill="#555"',
+        'text-anchor="middle" fill="#3B4553"',
       )
   }
 
@@ -157,13 +158,13 @@ export function elevationSvg(d: ElevationDrawing, plan: PlanV1, opts: SheetOptio
   line(290, tb.y, 290, tb.y + tb.h, 'thin')
   line(355, tb.y, 355, tb.y + tb.h, 'thin')
   text(12, tb.y + 11, opts.projectName, Math.min(5, 130 / opts.projectName.length), 'font-weight="bold"')
-  text(12, tb.y + 22, 'homebody 立面圖', 3)
+  text(12, tb.y + 22, '宅人空間規劃 · 立面圖', 3)
   text(155, tb.y + 14, d.title, Math.min(7, 125 / d.title.length), 'font-weight="bold"')
   text(155, tb.y + 26, `牆面寬 ${d.width}・牆高 ${d.height}・天花板高 ${d.ceiling}`, 3)
   text(295, tb.y + 12, `比例 1:${s}（A3）`, 3.5)
   text(295, tb.y + 22, '單位：mm', 3.5)
   text(360, tb.y + 12, opts.date, 3.5)
-  text(360, tb.y + 22, STAMP, 2.4, 'fill="#b00"')
+  text(360, tb.y + 22, STAMP, 2.4, 'fill="#6F1710"')
   text(360, tb.y + 30, '尺寸以標註為準，勿以比例量取', 2.2)
 
   out.push('</svg>')
@@ -253,7 +254,7 @@ export function keyPlanSvg(plan: PlanV1, d: ElevationDrawing, box = KEY): string
     `<polygon class="arrow" points="${f(tip[0])},${f(tip[1])} ${f(h1[0])},${f(h1[1])} ${f(h2[0])},${f(h2[1])}"/>`,
   )
   out.push(
-    `<text x="${f(tail[0])}" y="${f(tail[1] + 3.5)}" font-size="3" text-anchor="middle" fill="#d00">${esc(d.letter)}</text>`,
+    `<text x="${f(tail[0])}" y="${f(tail[1] + 3.5)}" font-size="3" text-anchor="middle" fill="#6F1710">${esc(d.letter)}</text>`,
   )
   out.push('</g>')
   return out.join('\n')

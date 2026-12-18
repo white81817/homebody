@@ -1,3 +1,4 @@
+import BrandLabel from './BrandLabel'
 import { useState, useEffect } from 'react'
 import { NavLink, useBlocker } from 'react-router-dom'
 import { Box, PanelsTopLeft, Scan, Undo2, Redo2, Cloud } from 'lucide-react'
@@ -92,7 +93,7 @@ export default function Workspace({
     <main className="workspace">
       <header>
         <a className="brand" href="/" title="返回專案">
-          <img width="32" src="/favicon.svg" />
+          <BrandLabel />
         </a>
         <strong title={plan.name}>{plan.name}</strong>
         <nav>

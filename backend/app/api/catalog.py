@@ -18,10 +18,11 @@ def search(
     request: Request,
     style: Filter = None,
     category: Filter = None,
+    room_group: Filter = None,
     q: Filter = None,
     min_price: Price = None,
     max_price: Price = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 24,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000_000)] = 0,
 ) -> CatalogPage:
     if min_price is not None and max_price is not None and min_price > max_price:
@@ -30,6 +31,7 @@ def search(
     items, total = catalog.search(
         style=style,
         category=category,
+        room_group=room_group,
         q=q,
         min_price=min_price,
         max_price=max_price,
@@ -41,8 +43,8 @@ def search(
 
 @router.get("/facets")
 def facets(request: Request) -> CatalogFacets:
-    styles, categories = request.app.state.catalog.facets()
-    return CatalogFacets(styles=styles, categories=categories)
+    styles, categories, groups = request.app.state.catalog.facets()
+    return CatalogFacets(styles=styles, categories=categories, room_groups=groups)
 
 
 @router.get("/{item_id}")

@@ -39,7 +39,8 @@ describe('主臥室', () => {
   it('dimensions furniture on the right side of the wall only', () => {
     const f: FurnitureInstance = {
       id: 'f',
-      catalogId: 'shelf',
+      catalogId: 'ikea-20351884',
+      label: 'KALLAX',
       size: { w: 770, h: 1470, d: 390 },
       rotation: 0,
       at: { x: 700, y: 295 },
@@ -47,6 +48,8 @@ describe('主臥室', () => {
     const ds = planElevations({ ...plan, furniture: [f] })
     const a = ds[0]
     expect(a.furniture[0]).toMatchObject({ against: true, x0: 215, x1: 985, y0: 0, y1: 1470 })
+    expect(elevationSvg(a, plan, opts)).toContain('KALLAX')
+    expect(elevationsToDxf([a])).toContain('KALLAX')
     expect(a.dims.slice(-2).map((d) => d.text)).toEqual(['770', '1470'])
     expect(ds[3].furniture[0].against).toBe(false)
     expect(ds.filter((d) => d.roomId !== master.id).every((d) => !d.furniture.length)).toBe(true)

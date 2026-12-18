@@ -93,13 +93,13 @@ class Box:
     def clearance(self, category: str) -> Box:
         if category == "bed":
             return Box(self.c, self.u, self.w + 1200, self.d)
-        if category in ("wardrobe", "desk", "cabinet"):
+        if category in ("wardrobe", "desk", "cabinet", "sideboard", "tv"):
             return Box(add(self.c, scale(self.v, 300)), self.u, self.w, self.d + 600)
         return self
 
     def access_points(self, category: str, anchor: str) -> list[list[P]]:
         """Groups of points; at least one point per group must stay reachable from a door."""
-        if anchor in ("around_table", "beside_bed", "beside_sofa") or category in ("table", "lamp"):
+        if anchor in ("around_table", "beside_bed", "beside_sofa") or category in ("table", "coffee"):
             return []
         if category == "bed":
             return [[add(self.c, scale(self.u, s * (self.w / 2 + 450))) for s in (1, -1)]]
@@ -375,7 +375,9 @@ class Space:
             table = anchors.get("table")
             if not table:
                 return
-            for offset in (0, -w - 40, w + 40):
+            # Seat pairs along the long edges of compact four-person tables.
+            offsets = (0, -w - 40, w + 40) if table.w >= 3 * w + 80 else (-table.w / 4, table.w / 4, 0)
+            for offset in offsets:
                 for direction in (1, -1):
                     if abs(offset) + w / 2 <= table.w / 2:
                         pos = add(table.c, scale(table.u, offset))
@@ -392,6 +394,10 @@ class Space:
         if intent.anchor in ("beside_bed", "beside_sofa"):
             host = anchors.get("bed" if intent.anchor == "beside_bed" else "sofa")
             if not host:
+                return
+            if item.category == "coffee":
+                # Keep a clear path between the sofa and the coffee table.
+                yield add(host.c, scale(host.v, (host.d + d) / 2 + 800)), host.u
                 return
             back = add(host.c, scale(host.v, -host.d / 2))
             for s in (1, -1) if seed != 1 else (-1, 1):
@@ -439,7 +445,7 @@ class Space:
 
 THEMES = [
     ("標準配置", "床頭與沙發靠牆、書桌靠窗，依需求配置主要家具。"),
-    ("收納加強", "床與沙發換一面牆擺放，並增加層架與收納櫃。"),
+    ("收納加強", "床與沙發換一面牆擺放，並增加書櫃與收納櫃。"),
     ("開闊空間", "只保留必要家具並靠向牆角，留出較大的活動空間。"),
 ]
 STORAGE_ROOMS = {"bedroom", "master_bedroom", "study", "living", "other"}
@@ -449,24 +455,23 @@ def themed(rooms: list[RoomIntents], seed: int, ctx: Context, types: dict[str, s
     """v1 = intents as proposed; v2 = more storage; v3 = essentials only (more open floor)."""
     if seed == 0:
         return rooms
-    tallest = lambda cat: sorted(  # noqa: E731
-        (i for i in ctx.catalog.values() if i.category == cat), key=lambda i: (-i.height_mm, i.id)
-    )
-    shelves, cabinets = tallest("shelf"), tallest("cabinet")
     out = []
     for room in rooms:
         kind = types.get(room.roomId, "other")
         items = list(room.items)
         cats = [ctx.catalog[i.catalogId].category for i in items]
         if seed == 1 and items and kind in STORAGE_ROOMS:
-            if shelves and cats.count("shelf") < 2:
-                items.append(Intent(catalogId=shelves[0].id, anchor="corner"))
-            if cabinets and kind != "living":
-                items.append(Intent(catalogId=cabinets[0].id, anchor="against_longest_wall"))
+            if "bookcase" in ctx.catalog and cats.count("shelf") < 2:
+                items.append(Intent(catalogId="bookcase", anchor="corner"))
+            if "storage" in ctx.catalog and kind != "living":
+                items.append(Intent(catalogId="storage", anchor="against_longest_wall"))
         if seed == 2:
             kept, nightstand = [], False
             for intent, cat in zip(items, cats, strict=True):
-                if cat in ("shelf", "lamp") and kind not in ("study", "storage"):
+                if cat in ("shelf", "coffee", "tv", "sideboard", "office") and kind not in (
+                    "study",
+                    "storage",
+                ):
                     continue
                 if cat == "chair" and intent.anchor != "around_table":
                     continue
@@ -632,6 +637,7 @@ def solve(plan: PlanV1, ctx: Context, proposal: Proposal) -> list[LayoutVariant]
                         rotation=round(math.degrees(math.atan2(u[1], u[0])) % 360, 3) % 360,
                         label=item.name_zh,
                         size=FurnitureSize(w=spot.box.w, d=spot.box.d, h=item.height_mm),
+                        elevation=item.lift_mm,
                     )
                 )
             dropped = len(omitted)

@@ -141,6 +141,7 @@ class CatalogPage(Model):
 class CatalogFacets(Model):
     styles: list[str]
     categories: list[str]
+    room_groups: list[str]
 
 
 # --- accounts / credits / payments -----------------------------------------

@@ -161,6 +161,7 @@ CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
 
 MIGRATIONS = [
     # (table, column, DDL) — additive only; applied when the column is missing.
+    ("catalog", "retired", "ALTER TABLE catalog ADD COLUMN retired INTEGER NOT NULL DEFAULT 0"),
     ("projects", "account_id", "ALTER TABLE projects ADD COLUMN account_id TEXT"),
     ("projects", "last_access_at", "ALTER TABLE projects ADD COLUMN last_access_at TEXT"),
 ]

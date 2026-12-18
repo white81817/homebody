@@ -1,3 +1,4 @@
+import { FurnitureSymbol } from './FurnitureSymbol'
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { useCost, useWallet } from './Billing'
@@ -350,6 +351,9 @@ function Preview({ plan, variant }: { plan: PlanV1; variant: LayoutVariant }) {
             stroke="#215846"
             strokeWidth={36}
           />
+          <g stroke="#215846">
+            <FurnitureSymbol item={f} />
+          </g>
           <path
             d={'M' + -f.size.w / 2 + ' ' + -f.size.d / 2 + 'h' + f.size.w}
             stroke="#215846"

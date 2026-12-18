@@ -553,6 +553,8 @@ Scans can contain identifying content (USDZ textures in some apps). Only the der
 
 ## 13. Furniture catalog and placement (owner scope addition B)
 
+> The [current catalog and compatibility guide](FURNITURE.md) supersedes the original IKEA assortment and shopping UI described below and in F1.
+
 **User.** People want to try popular, real furniture (especially IKEA) at real size in their space, filtered by trending interior styles.
 
 ### 13.1 Catalog item model (backend table + JSON/CSV import)

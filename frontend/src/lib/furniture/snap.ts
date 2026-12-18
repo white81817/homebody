@@ -57,14 +57,19 @@ export function clashes(f: Item, walls: Wall[]) {
 export function replaceItem(plan: PlanV1, f: Item) {
   return { ...plan, furniture: plan.furniture?.map((old) => (old.id === f.id ? f : old)) }
 }
+// Wall-hung pieces start above the floor. Their catalogue height is the body only.
+export function lift(item: CatalogItem) {
+  const mm = item.model.kind === 'parametric' ? item.model.params?.lift : 0
+  return typeof mm === 'number' && mm > 0 ? Math.round(mm) : 0
+}
 export function instance(item: CatalogItem, p: P, walls: Wall[]): Item {
   return snap(
     {
       id: 'f' + crypto.randomUUID(),
       catalogId: item.id,
-      label: item.nameOriginal.slice(0, 120),
+      label: item.nameZh.slice(0, 120),
       size: { w: item.widthMm, h: item.heightMm, d: item.depthMm },
-      elevation: 0,
+      elevation: lift(item),
       at: { x: 0, y: 0 },
       rotation: 0,
     },

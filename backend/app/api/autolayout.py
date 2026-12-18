@@ -13,7 +13,7 @@ from ..extraction import seconds_to_utc_midnight, utc_day
 from ..plan.autolayout import occupants, solve
 from ..plan.schema import PlanV1
 from ..plan.validate import scale_confirmed
-from ..vision.layout import context
+from ..vision.layout import LAYOUT_IDS, context
 from .models import Charge, LayoutRequest, LayoutResponse
 from .routes import Project
 
@@ -42,9 +42,7 @@ def prepare(project, body: LayoutRequest, catalog):
             skipped.append(room.id)
         else:
             rooms.append(room)
-    items, _ = catalog.search(
-        style=None, category=None, q=None, min_price=None, max_price=None, limit=500, offset=0
-    )
+    items = catalog.active_items(LAYOUT_IDS)
     return plan, context(plan, body, rooms, items), skipped
 
 

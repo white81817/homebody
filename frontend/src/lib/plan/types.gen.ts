@@ -45,6 +45,7 @@ export interface CalibrationInput {
 export interface CatalogFacets {
   styles: string[];
   categories: string[];
+  roomGroups: string[];
 }
 
 export interface CatalogItem {
@@ -52,16 +53,17 @@ export interface CatalogItem {
   slug: string;
   nameZh: string;
   nameOriginal: string;
-  brand: string;
-  retailer: string;
+  brand?: string | null;
+  retailer?: string | null;
+  roomGroup?: string;
   category: string;
   styleTags: string[];
   widthMm: number;
   depthMm: number;
   heightMm: number;
-  price: number;
+  price?: number | null;
   currency: "TWD";
-  productUrl: string;
+  productUrl?: string | null;
   model: ParametricModel | AssetModel;
   source: string;
   externalId: string;
@@ -410,7 +412,7 @@ export interface OrderResponse {
 
 export interface ParametricModel {
   kind: "parametric";
-  primitive: "box" | "sofa" | "bed" | "shelf" | "table" | "chair" | "wardrobe" | "desk" | "lamp";
+  primitive: "box" | "sofa" | "bed" | "shelf" | "table" | "chair" | "wardrobe" | "desk" | "lamp" | "sectional" | "tv" | "cabinet" | "drawers" | "office" | "counter" | "island" | "fridge" | "washer" | "toilet" | "basin" | "shower" | "bathtub" | "shoe" | "armchair" | "coffee" | "pantry" | "vanity" | "stool";
   params?: Record<string, number | boolean | string>;
 }
 

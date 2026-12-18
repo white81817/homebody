@@ -1,3 +1,4 @@
+import { FurnitureSymbol } from './FurnitureSymbol'
 import { useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
 import {
   MousePointer2,
@@ -471,6 +472,9 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
                   stroke={color}
                   strokeWidth={unit * 2}
                 />
+                <g stroke={color}>
+                  <FurnitureSymbol item={f} />
+                </g>
                 <path
                   d={'M' + -w / 2 + ' ' + -d / 2 + 'h' + w}
                   stroke={color}
@@ -479,7 +483,10 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
                 />
                 <text
                   pointerEvents="none"
-                  fontSize={Math.min(unit * 12, w / Math.max(1, f.label?.length ?? 1))}
+                  paintOrder="stroke"
+                  stroke="#f4d7ad"
+                  strokeWidth={unit * 3}
+                  fontSize={Math.min(unit * 12, d * 0.55, w / Math.max(1, f.label?.length ?? 1))}
                   textAnchor="middle"
                   dominantBaseline="middle"
                 >

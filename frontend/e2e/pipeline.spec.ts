@@ -186,50 +186,52 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   const dxf = readFileSync((await dxfFile.path())!, 'utf8')
   expect(dxf).toMatch(/SECTION[\s\S]*ENTITIES[\s\S]*EOF\s*$/)
 
-  // Catalog: filter by style, place an item in the selected room
+  // Catalog: filter by room, place an item in the selected room
   await nav(page, '平面校正')
   await page.locator('.plan text', { hasText: '我的臥室' }).click()
   await expect(page.getByLabel('名稱')).toHaveValue('我的臥室')
   await click(page, '家具')
   const items = page.locator('aside.catalog article, aside .catalog article')
   await expect(items.first()).toBeVisible()
-  const all = await items.count()
-  const style = page.getByLabel('風格')
-  const styles = await style.locator('option').allTextContents()
-  expect(styles).toContain('北歐')
-  await style.selectOption('北歐')
-  await expect.poll(() => page.locator('.catalog article').count()).toBeLessThan(all)
-  const catalog = await page.evaluate(() => fetch('/api/catalog?style=北歐').then((r) => r.json()))
-  await expect(page.locator('.catalog article')).toHaveCount(Math.min(catalog.total, catalog.limit))
+  await expect(items).toHaveCount(30)
+  await expect(page.locator('.catalog h4')).toHaveText([
+    '客廳',
+    '餐廳',
+    '臥室',
+    '書房',
+    '廚房與家電',
+    '衛浴',
+    '玄關與收納',
+  ])
+  await expect(page.locator('.catalog')).not.toContainText(/IKEA|前往商店|NT\$/)
+  const group = page.getByLabel('家具空間')
+  await group.selectOption('衛浴')
+  await expect(items).toHaveCount(4)
+  await expect(page.locator('.catalog [data-symbol=toilet]')).toBeVisible()
+  await group.selectOption('臥室')
+  await expect(items).toHaveCount(6)
   await shot(page, 'catalog')
-  // The biggest item in the filtered list, so it is easy to see in the screenshots.
-  type Item = {
-    id: string
-    nameOriginal: string
-    widthMm: number
-    depthMm: number
-  }
-  const pick: Item = catalog.items.reduce((a: Item, b: Item) =>
-    b.widthMm * b.depthMm > a.widthMm * a.depthMm ? b : a,
-  )
+  const pick = { id: 'bed-double', nameZh: '軟包低床架標準雙人床' }
   await page
-    .getByTitle('放入 ' + pick.nameOriginal, { exact: true })
+    .getByTitle('放入 ' + pick.nameZh, { exact: true })
     .first()
     .click()
   await expect(page.locator('.plan [data-kind=item]')).toHaveCount(1)
   await expect(page.locator('.plan g', { has: page.locator('[data-kind=item]') }).locator('text')).toHaveText(
-    pick.nameOriginal,
+    pick.nameZh,
   )
   await saved(page)
   const placed = (await serverPlan(page)).furniture
   expect(placed).toHaveLength(1)
   expect(placed[0].catalogId).toBe(pick.id)
+  expect(placed[0].size).toMatchObject({ w: 1580, d: 2000 })
+  await expect(page.locator('.plan [data-symbol=bed]')).toBeVisible()
 
   // …in 3D
   await nav(page, '3D 空間')
   await waitForCanvas(page)
   expect(await sceneItems(page)).toBe(1)
-  await expect(page.locator('.itemtools')).toContainText(pick.nameOriginal)
+  await expect(page.locator('.itemtools')).toContainText(pick.nameZh)
   await page.getByLabel('矮牆').check()
   await page.waitForTimeout(800)
   await shot(page, 'furniture-placed-3d')
@@ -245,13 +247,15 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
     })
     if (!(await face.count())) continue
     await face.click()
-    if ((await currentSvg(page)).includes(pick.nameOriginal)) {
+    if ((await currentSvg(page)).includes(pick.nameZh)) {
       found = letter
       break
     }
   }
   expect(found, 'furniture label on one of the room elevations').not.toBe('')
   await shot(page, 'furniture-elevation')
+  const pdf = await page.pdf({ format: 'A3', landscape: true, preferCSSPageSize: true })
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
 
   // Everything survives a reload
   await page.reload()
@@ -409,4 +413,37 @@ test('方案與點數顯示公開價格，試行期間無法付款', async ({ pa
   await expect(page.getByRole('button', { name: '前往結帳' })).toHaveCount(6)
   await expect(page.getByRole('button', { name: '前往結帳' }).first()).toBeDisabled()
   await shot(page, 'pricing')
+})
+
+test('拖放與調整衛浴設備，漫遊保留模型', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.goto('/')
+  await click(page, '體驗範例')
+  await click(page, '使用範例平面圖 · 0 點')
+  await saved(page)
+  await click(page, '採用建議比例')
+  await saved(page)
+  await click(page, '家具')
+  await page.getByLabel('家具空間').selectOption('衛浴')
+  await page
+    .locator('.catalog article')
+    .filter({ hasText: '免治馬桶' })
+    .dragTo(page.locator('.plan text').filter({ hasText: '衛浴' }).first())
+  await expect(page.locator('.plan [data-symbol=toilet]')).toBeVisible()
+  await page.getByTitle('順時針旋轉', { exact: true }).click()
+  const width = page.getByLabel('寬度', { exact: true })
+  await width.fill('430')
+  await width.press('Enter')
+  await expect(page.locator('.plan [data-kind=item]')).toHaveAttribute('width', '430')
+  await saved(page)
+  expect((await serverPlan(page)).furniture[0]).toMatchObject({
+    catalogId: 'toilet',
+    rotation: 15,
+    size: { w: 430, d: 700 },
+  })
+  await nav(page, '3D 空間')
+  await waitForCanvas(page)
+  await page.getByRole('button', { name: '漫遊' }).click()
+  await expect.poll(() => sceneItems(page)).toBe(1)
+  expect(errors).toEqual([])
 })

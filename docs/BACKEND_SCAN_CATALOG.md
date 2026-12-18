@@ -41,17 +41,17 @@ These public routes are read-only.
 
 | GET path | Result |
 |---|---|
-| `/api/catalog` | `{items, total, limit, offset}` ordered by slug. Combine exact `style` and `category`, substring `q`, and inclusive integer TWD `min_price` and `max_price`. Default `limit=24` (1–100), `offset=0`. Invalid ranges return 422. |
-| `/api/catalog/facets` | `{styles, categories}` with sorted distinct values across the catalog. |
+| `/api/catalog` | `{items, total, limit, offset}` ordered by slug. Combine exact `room_group`, `style` and `category`, substring `q`, and inclusive integer TWD `min_price` and `max_price`. Default `limit=50` (1–100), `offset=0`. Invalid ranges return 422. |
+| `/api/catalog/facets` | `{styles, categories, roomGroups}` for visible items, with room groups in menu order. |
 | `/api/catalog/{id}` | One `CatalogItem` by stable ID, or 404. |
 
 ```bash
-curl -G http://localhost:8000/api/catalog --data-urlencode style=北歐 \
-  -d category=shelf -d q=kallax -d max_price=3000 -d limit=10
-curl http://localhost:8000/api/catalog/ikea-70351886
+curl -G http://localhost:8000/api/catalog --data-urlencode room_group=書房 \
+  -d category=shelf --data-urlencode q=書櫃 -d limit=10
+curl http://localhost:8000/api/catalog/bookcase
 ```
 
-Search ignores case and accents across names, tags, brand, retailer, category, slug and external ID. The [24 seed records](../backend/fixtures/catalog.json) include product-specific sources such as [KALLAX](https://www.ikea.com.tw/zh/products/cabinets/open-storage/kallax-art-70351886). Treat both prices and dimensions as estimates when `priceVerified` or `dimsVerified` is false. The seed uses only generic parametric geometry. No retailer photos or meshes are included.
+Search ignores case and accents across names, tags, brand, retailer, category, slug and external ID. The [30 built-in items](FURNITURE.md) are current popular styles, one per use, with style tags, editable reference dimensions and no prices or store links. Generic names stay searchable through `name_original`. Wall-hung items carry `model.params.lift` (mm), which becomes the placement's floor elevation. Price filters exclude unpriced items. The 24 retired records remain available by ID for existing plans. No retailer photos or meshes are included.
 
 ## Save placements
 
@@ -60,12 +60,12 @@ Pass the optional `plan.furniture` array through the existing `PUT /api/projects
 ```json
 {
   "id": "f1",
-  "catalogId": "ikea-70351886",
+  "catalogId": "bookcase",
   "at": {"x": 1800, "y": 255},
   "rotation": 0,
-  "size": {"w": 770, "d": 390, "h": 770},
+  "size": {"w": 800, "d": 350, "h": 1800},
   "elevation": 0,
-  "label": "KALLAX"
+  "label": "洞洞板開放層架"
 }
 ```
 
@@ -73,7 +73,7 @@ Copy `widthMm/depthMm/heightMm` into `size` at placement. The saved snapshot dri
 
 ## Catalog import
 
-Use the seed as a complete JSON example. CSV uses the same column names, with JSON arrays in `style_tags` and JSON objects in `model` (quote these cells with a CSV writer). Use UTF-8. The importer accepts snake_case or API camelCase. Supply an ISO timestamp with time zone in `updated_at`, positive integer mm dimensions, integer TWD prices, an HTTPS product URL and stable source identifiers. Keep external IDs as strings so leading zeroes survive.
+Use the seed as a complete JSON example. CSV uses the same column names, with JSON arrays in `style_tags` and JSON objects in `model` (quote these cells with a CSV writer). Use UTF-8. The importer accepts snake_case or API camelCase. Supply an ISO timestamp with time zone in `updated_at`, positive integer mm dimensions and stable source identifiers. Brand, retailer, integer TWD price and HTTPS product URL are optional. Use an empty array for untagged styles. Keep external IDs as strings so leading zeroes survive.
 
 ```bash
 .venv/bin/python scripts/import_catalog.py fixtures/catalog.json --dry-run

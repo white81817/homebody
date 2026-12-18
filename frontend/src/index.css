@@ -546,9 +546,9 @@ aside .room {
   min-width: 0;
 }
 .catalog article {
-  padding-top: 15px;
+  padding: 10px 0;
   border-top: 1px solid var(--edge);
-  line-height: 1.9;
+  line-height: 1.65;
   cursor: grab;
 }
 .catalog article > div {
@@ -558,20 +558,18 @@ aside .room {
   float: right;
   padding: 7px;
 }
-.catalog article a {
-  float: right;
-  gap: 3px;
-  font-size: 13px;
-  color: var(--primary);
+.catalog article > svg {
+  float: left;
+  margin-right: 12px;
 }
 .catalog small {
-  display: inline-block;
-  letter-spacing: 0;
-  padding: 2px 5px;
-  border-radius: 5px;
-  background: #fcf1e4;
-  color: #985423;
-  font-weight: 500;
+  display: block;
+  overflow: hidden;
+  color: var(--muted, #7a7f87);
+}
+.catalog h4 {
+  margin: 15px 0 7px;
+  color: var(--primary);
 }
 .viewer .bar,
 .viewer .hint {

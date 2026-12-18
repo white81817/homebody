@@ -6,7 +6,7 @@ from apiutil import client_for, make_settings, new_project
 from import_catalog import main
 from pydantic import ValidationError
 
-from app.catalog import SEED, Catalog, CatalogItem
+from app.catalog import LEGACY, SEED, Catalog, CatalogItem
 from app.db import Database
 
 ROWS = json.loads(SEED.read_text())
@@ -20,16 +20,19 @@ def client(tmp_path):
 
 def test_seed_facets_and_detail(client):
     page = client.get("/api/catalog").json()
-    assert 20 <= page["total"] == len(page["items"]) <= 30
+    assert page["total"] == len(page["items"]) == len({i["nameZh"] for i in page["items"]}) == 30
     for item in page["items"]:
-        assert item["productUrl"].startswith("https://www.ikea.com.tw/zh/products/")
+        assert item["productUrl"] is item["price"] is item["brand"] is None
         assert item["model"]["kind"] == "parametric"
         assert item["currency"] == "TWD" and not item["priceVerified"] and not item["dimsVerified"]
     item = page["items"][0]
     assert client.get("/api/catalog/" + item["id"]).json() == item
     assert client.get("/api/catalog/missing").status_code == 404
     facets = client.get("/api/catalog/facets").json()
-    assert {"北歐", "奶油風", "日式無印", "工業風", "侘寂"} <= set(facets["styles"])
+    assert facets["styles"] == ["侘寂風", "北歐無印", "奶油風", "現代簡約"]
+    assert all(item["styleTags"] for item in page["items"])
+    assert facets["roomGroups"] == ["客廳", "餐廳", "臥室", "書房", "廚房與家電", "衛浴", "玄關與收納"]
+    assert [i["id"] for i in page["items"]] == [row["id"] for row in ROWS]
     assert {"shelf", "sofa", "bed", "chair"} <= set(facets["categories"])
 
 
@@ -37,16 +40,30 @@ def test_search_and_pagination(client):
     def page(**params):
         return client.get("/api/catalog", params=params).json()
 
-    assert page(q="poang")["items"][0]["nameOriginal"] == "POÄNG"
-    assert page(q="書櫃")["items"][0]["nameOriginal"] == "BILLY"
-    filters = dict(q="kallax", category="shelf", style="北歐")
+    assert page(q="ikea")["total"] == 0
+    # Generic names stay searchable beside the styled ones, and style is a keyword too.
+    for q, item_id in [
+        ("書櫃", "bookcase"),
+        ("洞洞板", "bookcase"),
+        ("洗手台", "basin"),
+        ("高腳椅", "bar-stool"),
+    ]:
+        assert [i["id"] for i in page(q=q)["items"]] == [item_id]
+    assert {"sofa-2", "lounge-chair", "bathtub"} <= {i["id"] for i in page(q="奶油風")["items"]}
+    assert page(style="奶油風")["total"] == page(q="奶油風")["total"]
+    assert page(room_group="衛浴")["total"] == 4
+    filters = dict(q="雙人床", category="bed", room_group="臥室")
     a, b = page(**filters, limit=1), page(**filters, limit=1, offset=1)
-    assert a["total"] == b["total"] == 2 and a["items"][0]["id"] != b["items"][0]["id"]
-    price = a["items"][0]["price"]
-    assert page(**filters, min_price=price, max_price=price)["items"] == a["items"]
+    assert a["total"] == b["total"] == 2
+    assert [(p["items"][0]["widthMm"], p["items"][0]["depthMm"]) for p in (a, b)] == [
+        (1580, 2000),
+        (1880, 2000),
+    ]
+    assert page(**filters, min_price=0)["total"] == 0
     assert page(**filters, offset=2)["items"] == []
-    assert page(q="kallax", style="工業風")["total"] == 0
-    assert page(q="kallax", category="bed")["total"] == 0
+    assert page(q="沙發", style="工業風")["total"] == 0
+    assert page(q="沙發")["total"] == 4
+    assert page(q="沙發", category="bed")["total"] == 0
     for bad in [dict(limit=101), dict(offset=-1), dict(min_price=100, max_price=1)]:
         assert client.get("/api/catalog", params=bad).status_code == 422
 
@@ -72,12 +89,15 @@ def test_snapshot_survives_upsert_and_restart(tmp_path):
         assert client.put(path, headers=h, json=body).json()["error"]["code"] == "UNKNOWN_CATALOG_ID"
         plan["furniture"][0]["catalogId"] = row["id"]
         assert client.put(path, headers=h, json=body).status_code == 200
-    incoming = dict(row, width_mm=780, id="different", price_verified=True)
+    incoming = dict(row, width_mm=780, id="different", price=2400, price_verified=True, style_tags=["北歐"])
     feed = tmp_path / "feed.json"
     feed.write_text(json.dumps([incoming]))
     assert main([str(feed), "--db", str(settings.db_path)]) == 0
     with client_for(settings) as client:
         item = client.get("/api/catalog/" + row["id"]).json()
+        assert client.get("/api/catalog", params=dict(style="北歐", min_price=2400, max_price=2400)).json()[
+            "items"
+        ] == [item]
         assert item["priceVerified"] and item["widthMm"] == 780 and item["id"] == row["id"]
         assert client.get(path, headers=h).json()["plan"]["furniture"] == plan["furniture"]
 
@@ -126,3 +146,85 @@ def test_allowed_asset_requires_credit_and_https():
 def test_reserved_route_cannot_become_an_item():
     with pytest.raises(ValidationError, match="reserved"):
         CatalogItem.model_validate(dict(ROWS[0], id="facets"))
+
+
+@pytest.mark.parametrize("upgrade", [True, False])
+def test_legacy_projects_round_trip(tmp_path, upgrade):
+    settings = make_settings(tmp_path)
+    old = [CatalogItem.model_validate(i) for i in json.loads(LEGACY.read_text())]
+    assert len(old) == 24
+    if upgrade:
+        db = Database(settings.db_path)
+        Catalog(db).upsert(old)
+        with db.conn() as conn:
+            conn.execute("ALTER TABLE catalog DROP COLUMN retired")
+    with client_for(settings) as c:
+        pid, h = new_project(c)
+        path = "/api/projects/" + pid
+        plan = c.get(path, headers=h).json()["plan"]
+        plan["furniture"] = [
+            dict(
+                id=f"f{n}",
+                catalogId=i.id,
+                at=dict(x=n * 1000, y=100),
+                rotation=15,
+                elevation=0,
+                label=i.name_original,
+                size=dict(w=i.width_mm + 1, d=i.depth_mm, h=i.height_mm),
+            )
+            for n, i in enumerate(old)
+        ]
+        assert c.put(path, headers=h, json=dict(plan=plan, version=1)).status_code == 200
+    with client_for(settings) as c:
+        assert c.get("/api/catalog").json()["total"] == 30
+        assert "lamp" not in c.get("/api/catalog/facets").json()["categories"]
+        for i in old:
+            assert c.get("/api/catalog/" + i.id).json()["model"]["primitive"] == i.model.primitive
+        saved = c.get(path, headers=h).json()
+        assert saved["plan"]["furniture"] == plan["furniture"]
+        plan["furniture"][0]["rotation"] = 90
+        assert c.put(path, headers=h, json=dict(plan=plan, version=saved["version"])).status_code == 200
+        assert c.get(path, headers=h).json()["plan"]["furniture"] == plan["furniture"]
+
+
+def test_restart_refreshes_stale_builtin_rows_in_place(tmp_path):
+    """A database seeded with the previous generic menu gets the new names, sizes and order."""
+    settings = make_settings(tmp_path)
+    db = Database(settings.db_path)
+    old = []
+    for n, row in enumerate(r for r in reversed(ROWS) if r["id"] not in ("lounge-chair", "bar-stool")):
+        model = dict(row["model"], params={})
+        old.append(
+            dict(
+                row,
+                slug=f"{n + 1:02d}-x",
+                name_zh="舊名",
+                model=model,
+                updated_at="2026-12-18T00:00:00+08:00",
+            )
+        )
+    Catalog(db).upsert([CatalogItem.model_validate(r) for r in old])
+    with client_for(settings) as c:
+        pid, h = new_project(c)
+        path = "/api/projects/" + pid
+        plan = c.get(path, headers=h).json()["plan"]
+        plan["furniture"] = [
+            dict(
+                id="f1",
+                catalogId="tv-console",
+                at=dict(x=0, y=0),
+                rotation=0,
+                label="電視櫃",
+                size=dict(w=1800, d=400, h=450),
+            )
+        ]
+        assert c.put(path, headers=h, json=dict(plan=plan, version=1)).status_code == 200
+        page = c.get("/api/catalog").json()
+        assert [(i["id"], i["slug"], i["nameZh"]) for i in page["items"]] == [
+            (r["id"], r["slug"], r["name_zh"]) for r in ROWS
+        ]
+        assert c.get("/api/catalog/tv-console").json()["model"]["params"] == {"lift": 250}
+        # The saved placement keeps its own label, size and floor position.
+        saved = c.get(path, headers=h).json()["plan"]["furniture"][0]
+        assert saved["label"] == "電視櫃" and saved["size"] == dict(w=1800, d=400, h=450)
+        assert saved["elevation"] == 0

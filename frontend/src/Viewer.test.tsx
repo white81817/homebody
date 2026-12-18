@@ -90,3 +90,42 @@ it('uses the saved snapshot and clockwise plan rotation in the orbit scene', asy
   expect(tools.commit.mock.calls[0][0].furniture[0].at.x).toBeGreaterThan(f.at.x)
   await scene.unmount()
 })
+
+it('keeps every built-in parametric model inside the saved footprint, including retired products', async () => {
+  const { default: FurnitureModel } = await import('./FurnitureModel')
+  const items: CatalogItem[] = ['catalog', 'legacy_catalog'].flatMap((file) =>
+    JSON.parse(readFileSync('../backend/fixtures/' + file + '.json', 'utf8')),
+  )
+  vi.spyOn(api, 'item').mockImplementation(async (id) => items.find((i) => i.id === id)!)
+  const scene = await create(
+    <group>
+      {items.map(({ id }) => (
+        <FurnitureModel
+          key={id}
+          item={{ id, catalogId: id, rotation: 0, at: { x: 0, y: 0 }, size: { w: 1300, d: 750, h: 950 } }}
+          selected={false}
+        />
+      ))}
+    </group>,
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  for (const { id, model } of items) {
+    const node = scene.scene.find((n) => n.instance.userData.itemId === id)
+    const bounds = new Box3().setFromObject(node.instance)
+    expect(bounds.min.toArray(), id).toEqual([
+      expect.closeTo(-0.65),
+      expect.closeTo(0),
+      expect.closeTo(-0.375),
+    ])
+    expect(bounds.max.toArray(), id).toEqual([
+      expect.closeTo(0.65),
+      expect.closeTo(0.95),
+      expect.closeTo(0.375),
+    ])
+    if (model.kind === 'parametric' && model.primitive !== 'box')
+      expect(node.children.length, id).toBeGreaterThan(1)
+  }
+  await scene.unmount()
+})

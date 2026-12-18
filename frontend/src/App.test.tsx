@@ -77,10 +77,10 @@ function connect(base = Number(process.env.HOMEBODY_TEST_PORT)) {
       const body = JSON.parse(String(opts.body))
       const item = {
         id: 'a',
-        catalogId: 'shelf',
+        catalogId: 'bookcase',
         label: '書櫃',
         rotation: 0,
-        size: { w: 770, h: 770, d: 390 },
+        size: { w: 800, h: 1800, d: 300 },
         at: { x: 1300, y: 1400 },
       }
       return Response.json({
@@ -100,10 +100,21 @@ function connect(base = Number(process.env.HOMEBODY_TEST_PORT)) {
         })),
       })
     }
+    if (path === '/api/catalog/bookcase')
+      return Response.json({ model: { kind: 'parametric', primitive: 'shelf' } })
     if (path.startsWith('/api/catalog'))
       return Response.json({
         items: [
-          { id: 'shelf', nameOriginal: 'KALLAX', widthMm: 770, heightMm: 770, depthMm: 390, price: 500 },
+          {
+            id: 'bookcase',
+            nameZh: '書櫃',
+            roomGroup: '書房',
+            styleTags: [],
+            widthMm: 800,
+            heightMm: 1800,
+            depthMm: 300,
+            model: { kind: 'parametric', primitive: 'shelf' },
+          },
         ],
         total: 1,
       })
@@ -185,13 +196,21 @@ it('creates a mock project, edits a room, places furniture and reads the saved r
   await user.click(await button('家具'))
   const article = await screen.findAllByRole('article')
   await user.click(within(article[0]).getByRole('button'))
+  await waitFor(() =>
+    expect(container.querySelector('.plan [data-symbol]:not([data-symbol="box"])')).toBeTruthy(),
+  )
   await user.click(screen.getByTitle('順時針旋轉'))
+  const depth = screen.getByLabelText('深度')
+  await user.clear(depth)
+  await user.type(depth, '640{Enter}')
+  expect(svg.querySelector('[data-kind=item]')?.getAttribute('height')).toBe('640')
   await user.click(await button('立即儲存'))
   await button('已儲存')
   const { plan } = await api.project(id)
   expect(plan.source?.scaleMethod).toBe('user_calibration')
   expect(plan.openings).toHaveLength(11)
   expect(plan.furniture?.[0].rotation).toBe(15)
+  expect(plan.furniture?.[0].size.d).toBe(640)
   expect(plan.rooms?.some((r) => r.name === '我的臥室')).toBe(true)
   await user.click(screen.getByText('立面圖'))
   const img = await screen.findByRole('img', { name: /立面 A/ })

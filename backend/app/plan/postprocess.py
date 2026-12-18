@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from ..vision.raw import RawExtraction, RawRoom
 from . import schema as s
+from .furniture_match import FurnitureObservation, infer_rooms, place_observed_furniture
 from .geometry import P, cross, dot, point_in_polygon, signed_area, sub, unit
 from .rectify import FinalWall, WorkWall, rectify
 from .review import PING_M2, area_m2, is_interior, suggest_scale, unit_candidates
@@ -359,6 +360,24 @@ def postprocess(
     # ---- rooms ------------------------------------------------------------
     labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
     rooms = derive_rooms(final, labels, warn)
+    furniture = (
+        place_observed_furniture(
+            FurnitureObservation(
+                f.kind,
+                *mm(f.center.t()),
+                label=f.label,
+                width_mm=f.width_px * k if f.width_px is not None else None,
+                depth_mm=f.depth_px * k if f.depth_px is not None else None,
+                rotation_deg=f.rotation_deg,
+                confidence=f.confidence,
+            )
+            for f in raw.furniture
+        )
+        if raw.furniture
+        else []
+    )
+    if furniture:
+        infer_rooms(rooms, furniture, warnings)
     interior = [r for r in rooms if is_interior(r)]
     total = sum(map(area_m2, interior))
     for room in interior:
@@ -414,6 +433,7 @@ def postprocess(
         walls=walls,
         openings=openings,
         rooms=rooms,
+        furniture=furniture or None,
         columns=columns,
         annotations=annotations,
         extraction=s.Extraction(

@@ -8,12 +8,14 @@ editor. Every wall gets a confidence ≤ 0.6 and the plan carries
 
 from __future__ import annotations
 
+from collections import defaultdict
 from statistics import median
 
 from ..plan import schema as s
-from ..plan.geometry import P, add, dot, scale, sub
+from ..plan.furniture_match import FurnitureObservation, place_observed_furniture
+from ..plan.geometry import P, add, dist, dot, is_simple_polygon, scale, signed_area, sub
 from ..plan.postprocess import build_walls, derive_rooms, finish_openings, host_opening, mm_pt
-from ..plan.rectify import WorkWall
+from ..plan.rectify import FinalWall, WorkWall
 from ..vision.raw import XY, RawRoom
 from .base import GWall, RoomGeometry
 
@@ -42,6 +44,30 @@ def _distance_sq(p: P, w: WorkWall) -> float:
     t = dot(sub(p, w.a), d) / max(dot(d, d), 1e-9)
     diff = sub(p, add(w.a, scale(d, max(0.0, min(1.0, t)))))
     return dot(diff, diff)
+
+
+def _closing_wall(walls: list[FinalWall]) -> FinalWall | None:
+    """Walk the rectified chain, rejecting branches, disconnected cycles and crossings."""
+    if not 3 <= len(walls) < s.MAX_WALLS:
+        return None
+    neighbors = defaultdict(list)
+    for wall in walls:
+        neighbors[wall.a].append(wall.b)
+        neighbors[wall.b].append(wall.a)
+    ends = [p for p, adjacent in neighbors.items() if len(adjacent) == 1]
+    if len(ends) != 2 or any(len(adjacent) > 2 for adjacent in neighbors.values()):
+        return None
+    path = [ends[0]]
+    while path[-1] != ends[1]:
+        path.append(next(p for p in neighbors[path[-1]] if len(path) == 1 or p != path[-2]))
+    if (
+        len(path) != len(walls) + 1
+        or dist(*ends) < 100
+        or not signed_area(path)
+        or not is_simple_polygon(path)
+    ):
+        return None
+    return FinalWall(f"w{len(walls) + 1}", *ends, round(median(w.thickness for w in walls)), "interior")
 
 
 def geometry_to_plan(
@@ -84,8 +110,8 @@ def geometry_to_plan(
     pts = [p for w in gwalls for p in (w.a, w.b)]
     ox, oy = min(p.x for p in pts), min(p.y for p in pts)
 
-    def mm(p) -> P:
-        return (p.x - ox, p.y - oy)
+    def mm(p, factor: float = 1) -> P:
+        return (p.x * factor - ox, p.y * factor - oy)
 
     if any(w.thickness_mm is None or not 50 <= w.thickness_mm <= 600 for w in gwalls):
         warn("WALL_THICKNESS_ASSUMED", "部分牆厚無法判斷，以 120 mm 估算，請現場確認。")
@@ -112,6 +138,26 @@ def geometry_to_plan(
         h = gwalls[i].height_mm
         w.height = max(1500, min(6000, round(h))) if h else None
         w.confidence = round(min(MAX_WALL_CONFIDENCE, gwalls[i].confidence or LOW_CONFIDENCE), 2)
+
+    closing = _closing_wall(final)
+    if closing:
+        final.append(closing)
+        walls.append(
+            s.Wall(
+                id=closing.id,
+                a=mm_pt(closing.a),
+                b=mm_pt(closing.b),
+                thickness=closing.thickness,
+                kind="interior",
+                height=default_h,
+                confidence=0.3,
+                needs_review=True,
+            )
+        )
+        warn(
+            "RECONSTRUCTION_NOTE",
+            "單張照片未拍到鏡頭後方牆面，已自動補齊第四面推估牆以建立完整空間，可於平面校正微調深度。",
+        )
 
     placed, unplaced = [], []
     order = {w.id: i for i, w in enumerate(final)}
@@ -170,6 +216,22 @@ def geometry_to_plan(
         walls=[s.Wall.model_validate(w.model_dump()) for w in walls],
         openings=openings,
         rooms=rooms,
+        furniture=place_observed_furniture(
+            (
+                FurnitureObservation(
+                    f.kind,
+                    *mm(f, 1000),
+                    label=f.label,
+                    width_mm=f.width_mm,
+                    depth_mm=f.depth_mm,
+                    rotation_deg=f.rotation_deg,
+                    confidence=f.confidence,
+                )
+                for f in geo.furniture
+            ),
+            existing_ids=(f.id for f in current.furniture or []),
+        )
+        or None,
         scan=s.ScanInfo(
             format=info.input,
             approximate=True,

@@ -77,6 +77,69 @@
       "title": "RawDimension",
       "type": "object"
     },
+    "RawFurniture": {
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "center": {
+          "$ref": "#/$defs/XY"
+        },
+        "width_px": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width Px"
+        },
+        "depth_px": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depth Px"
+        },
+        "rotation_deg": {
+          "default": 0.0,
+          "title": "Rotation Deg",
+          "type": "number"
+        },
+        "confidence": {
+          "default": 0.7,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "center"
+      ],
+      "title": "RawFurniture",
+      "type": "object"
+    },
     "RawOpening": {
       "properties": {
         "type": {
@@ -257,6 +320,14 @@
     }
   },
   "properties": {
+    "furniture": {
+      "items": {
+        "$ref": "#/$defs/RawFurniture"
+      },
+      "maxItems": 300,
+      "title": "Furniture",
+      "type": "array"
+    },
     "area_labels": {
       "items": {
         "maxLength": 80,

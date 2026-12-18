@@ -19,7 +19,7 @@ from pydantic.alias_generators import to_camel
 from ..security.sanitize import SafeName, SafeText, clean_text
 from ..vision.base import _inline_refs
 
-PROMPT_VERSION = "2026-12-17.recon2"
+PROMPT_VERSION = "2026-12-18.1"
 SCHEMA_NAME = "report_room_reconstruction"
 Mode = Literal["photos", "video", "floorplan"]
 
@@ -77,7 +77,20 @@ class GBox(_O):
     height_mm: MmLength
 
 
+class GFurniture(_O):
+    """Centre in metres relative to the geometry origin. Dimensions in millimetres."""
+    kind: SafeText(80)
+    label: SafeText(120) | None = None
+    x: float
+    y: float
+    width_mm: float | None = None
+    depth_mm: float | None = None
+    rotation_deg: float = 0.0
+    confidence: Conf = 0.7
+
+
 class RoomGeometry(_O):
+    furniture: list[GFurniture] = Field(default_factory=list, max_length=200)
     units: Literal["mm"] = "mm"
     walls: Annotated[list[GWall], Field(max_length=300)] = Field(default_factory=list)
     openings: Annotated[list[GOpening], Field(max_length=300)] = Field(default_factory=list)
@@ -148,6 +161,13 @@ two jambs on the host wall centreline plus height and sill; rooms with their zh-
 bounding box (walls included). State what the metric scale is based on in scaleReference (e.g. a \
 standard door leaf 2100 mm tall, a 600 mm kitchen counter depth, a known appliance) and give an \
 honest overallConfidence (0–1) and estimatedErrorMm. Put caveats in warnings (zh-TW).
+For a single photo showing three walls, estimate room depth from perspective and familiar
+objects. Extend both side walls to that depth, leaving the unseen camera wall open.
+Report visible furniture and fixtures once each in geometry.furniture with kind (l_sofa for
+L-shaped sofa, sofa, coffee_table, tv_console, dining_table, bed, desk, wardrobe, etc.),
+optional label, confidence, widthMm and depthMm before rotation, and rotationDeg clockwise
+from back facing -y. Only furniture centre x,y are in METRES with the same origin and axes
+as walls (e.g. x=2 beside a wall point at x=2000 mm).
 2. blenderScript — a self-contained Blender 4.x Python script that builds the same space with bpy \
 only: 1 Blender unit = 1 metre, Z up, plan x → Blender +X, plan y → Blender −Y, floor at Z = 0. \
 Walls as boxes with openings cut, a floor, simple named materials, objects named Wall_*, Door_*, \

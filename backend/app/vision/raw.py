@@ -84,7 +84,18 @@ class RawColumn(_M):
     polygon: Annotated[list[XY], Field(min_length=3, max_length=64)]
 
 
+class RawFurniture(_M):
+    kind: SafeText(80)
+    label: SafeText(120) | None = None
+    center: XY
+    width_px: float | None = None
+    depth_px: float | None = None
+    rotation_deg: float = 0.0
+    confidence: float = 0.7
+
+
 class RawExtraction(_M):
+    furniture: list[RawFurniture] = Field(default_factory=list, max_length=300)
     area_labels: list[Annotated[SafeName(80), Field(min_length=1, max_length=80)]] = Field(
         default_factory=list, max_length=20
     )
@@ -124,6 +135,8 @@ def bounds_errors(raw: RawExtraction, width: int, height: int) -> list[str]:
     for i, col in enumerate(raw.columns):
         for pt in col.polygon:
             check(f"columns[{i}]", pt)
+    for i, f in enumerate(raw.furniture):
+        check(f"furniture[{i}].center", f.center)
     for i, r in enumerate(raw.rooms):
         check(f"rooms[{i}].label_at", r.label_at)
     for i, d in enumerate(raw.dimensions):
@@ -137,6 +150,7 @@ def translate(raw: RawExtraction, x: int, y: int) -> RawExtraction:
     result = raw.model_copy(deep=True)
     points = [p for w in [*result.walls, *result.dimensions] for p in (w.a, w.b)]
     points.extend(p for o in result.openings for p in (o.a, o.b, o.hinge_at, o.swing_toward) if p)
+    points.extend(f.center for f in result.furniture)
     points.extend(r.label_at for r in result.rooms)
     points.extend(p for c in result.columns for p in c.polygon)
     for p in points:

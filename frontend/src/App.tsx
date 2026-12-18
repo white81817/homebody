@@ -22,10 +22,10 @@ import UnitPicker from './UnitPicker'
 import Illustration from './Illustration'
 import './index.css'
 
-function Brand() {
+function Brand({ reverse = false }: { reverse?: boolean }) {
   return (
     <Link className="brand" to="/">
-      <BrandLabel />
+      <BrandLabel reverse={reverse} />
     </Link>
   )
 }
@@ -56,7 +56,7 @@ function Landing({ create, config }: { create: boolean; config: ConfigResponse }
   return (
     <div className="home">
       <header>
-        <Brand />
+        <Brand reverse />
         <span className="provider">{config.provider === 'mock' ? '範例辨識模式' : '平面圖辨識'}</span>
         <Balance />
       </header>
@@ -240,7 +240,7 @@ function Upload({
   return (
     <div className="home">
       <header>
-        <Brand />
+        <Brand reverse />
         <Balance />
       </header>
       <section className="card">
@@ -424,7 +424,7 @@ function App() {
           element={
             <div className="home">
               <header>
-                <Brand />
+                <Brand reverse />
                 <Balance />
               </header>
               <Pricing />
@@ -439,7 +439,7 @@ function App() {
           element={
             <div className="home">
               <header>
-                <Brand />
+                <Brand reverse />
               </header>
               <section className="card">
                 <h2>隱私權與個資告知</h2>

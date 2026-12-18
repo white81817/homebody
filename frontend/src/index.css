@@ -169,20 +169,44 @@ label input:not([type='checkbox']) {
 .home {
   --gutter: 24px;
   width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
   padding-inline: var(--gutter);
 }
 @media (min-width: 1024px) {
   .home {
-    --gutter: 40px;
+    --gutter: 32px;
   }
 }
 .home header {
   min-height: 82px;
-  margin-inline: calc(-1 * var(--gutter));
-  padding: 12px var(--gutter);
-  background: white;
+  padding-block: 12px;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--edge);
+  color: white;
+  background: var(--primary);
+  /* Extend only the background beyond the centered content. */
+  box-shadow: 0 0 0 100vmax var(--primary);
+  clip-path: inset(0 -100vmax);
+}
+.home header .brand,
+.home header .balance,
+.home header .provider {
+  color: inherit;
+}
+.home header .wordmark {
+  font-weight: 700;
+}
+.home header .brand span:last-child {
+  border-color: #ffffff66;
+}
+.home header .provider::before {
+  background: var(--sand);
+}
+.home header a:hover {
+  color: var(--sand);
+}
+.home header :focus-visible {
+  outline-color: white;
 }
 .brand {
   color: var(--primary);

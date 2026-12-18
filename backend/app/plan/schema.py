@@ -191,7 +191,17 @@ class RoomEdge(Model):
     """The side of the wall that faces into this room."""
 
 
+class RoomFinishes(Model):
+    ceiling: Literal["flat", "indirect_light", "curved", "wood_slat", "exposed"] | None = None
+    floor: Literal["wood_light", "herringbone", "wood_walnut", "tile_beige", "terrazzo"] | None = None
+    wall: (
+        Literal["paint_cream", "paint_white", "slat_wood", "stone_slab", "system_cabinet", "sage_accent"]
+        | None
+    ) = None
+
+
 class Room(Model):
+    finishes: RoomFinishes | None = None
     id: Id
     name: Annotated[str, Field(min_length=1, max_length=40)]
     type: RoomType

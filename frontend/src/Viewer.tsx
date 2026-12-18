@@ -1,3 +1,6 @@
+import { useFinishes } from './lib/three/finishes'
+import type { Room } from './lib/plan/types.gen'
+import { StylePanel } from './RoomFinishes'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import { DoubleSide, Plane, Raycaster, Shape, Vector2, Vector3, type Group, type Object3D } from 'three'
@@ -35,6 +38,11 @@ function Slab({
     </mesh>
   )
 }
+type FinishProps = { room: Room; space: Space; height: number; cut: boolean }
+function FinishedRoom({ room, space, height, cut }: FinishProps) {
+  const group = useFinishes(room, space, height / 1000, cut)
+  return <primitive object={group} />
+}
 export function Architecture({
   space,
   plan,
@@ -62,7 +70,15 @@ export function Architecture({
                   : '#e5cda9'
             }
           />
-          {walking && (
+          {r.finishes && (
+            <FinishedRoom
+              room={r}
+              space={space}
+              height={r.ceilingHeight ?? plan.defaults?.ceilingHeight ?? 2800}
+              cut={cut}
+            />
+          )}
+          {walking && !r.finishes?.ceiling && (
             <Slab
               polygon={r.polygon}
               height={r.ceilingHeight ?? plan.defaults?.ceilingHeight ?? 2800}
@@ -353,6 +369,7 @@ export default function Viewer(tools: Tools) {
           <RotateCcw />
         </button>
       </div>
+      {!inside && <StylePanel {...tools} />}
       {!inside && <FurnitureTools {...tools} appearance />}
       <div className="hint">
         {inside

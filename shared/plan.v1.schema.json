@@ -788,6 +788,17 @@
     "Room": {
       "additionalProperties": false,
       "properties": {
+        "finishes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoomFinishes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "pattern": "^[A-Za-z0-9_-]{1,40}$",
           "title": "Id",
@@ -931,6 +942,71 @@
         "side"
       ],
       "title": "RoomEdge",
+      "type": "object"
+    },
+    "RoomFinishes": {
+      "additionalProperties": false,
+      "properties": {
+        "ceiling": {
+          "anyOf": [
+            {
+              "enum": [
+                "flat",
+                "indirect_light",
+                "curved",
+                "wood_slat",
+                "exposed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ceiling"
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "enum": [
+                "wood_light",
+                "herringbone",
+                "wood_walnut",
+                "tile_beige",
+                "terrazzo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Floor"
+        },
+        "wall": {
+          "anyOf": [
+            {
+              "enum": [
+                "paint_cream",
+                "paint_white",
+                "slat_wood",
+                "stone_slab",
+                "system_cabinet",
+                "sage_accent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall"
+        }
+      },
+      "title": "RoomFinishes",
       "type": "object"
     },
     "ScaleSuggestion": {

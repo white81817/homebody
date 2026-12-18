@@ -1,6 +1,5 @@
 import { useState, useEffect, Fragment } from 'react'
-import { primitiveFor } from './lib/furniture/usePrimitive'
-import { SymbolLines } from './FurnitureSymbol'
+import VisualThumb from './VisualThumb'
 import { Plus } from 'lucide-react'
 import { api, message } from './lib/api'
 import type { CatalogPage, CatalogFacets, CatalogItem } from './lib/plan/types.gen'
@@ -121,19 +120,7 @@ function BuiltinCatalog({ place, drag }: Parameters<typeof Catalog>[0]) {
             <button title={'放入 ' + item.nameZh} onClick={() => place(item)}>
               <Plus />
             </button>
-            <svg
-              aria-hidden="true"
-              width="46"
-              height="46"
-              viewBox={`-20 -20 ${item.widthMm + 40} ${item.depthMm + 40}`}
-              stroke="#866646"
-              strokeWidth="1"
-            >
-              <g transform={`scale(${item.widthMm / 100} ${item.depthMm / 100})`}>
-                <rect width="100" height="100" fill="#f4d7ad" vectorEffect="non-scaling-stroke" />
-                <SymbolLines kind={primitiveFor(item.model)} />
-              </g>
-            </svg>
+            <VisualThumb item={item} />
             <strong>{item.nameZh}</strong>
             <div>
               {item.widthMm} × {item.depthMm} × {item.heightMm}

@@ -1,3 +1,4 @@
+import { StylePanel } from './RoomFinishes'
 import { FurnitureSymbol } from './FurnitureSymbol'
 import { useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
 import {
@@ -655,6 +656,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
         )}
       </div>
       <aside>
+        <StylePanel {...tools} />
         {catalog ? (
           <Catalog projectId={id} place={place} drag={(c) => (item.current = c)} />
         ) : (

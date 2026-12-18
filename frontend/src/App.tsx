@@ -1,3 +1,4 @@
+import { AppErrorBoundary, RouteErrorFallback } from './AppErrorBoundary'
 import { useImportArea } from './ImportArea'
 import BrandLabel from './BrandLabel'
 import {
@@ -469,6 +470,14 @@ function App() {
   )
 }
 export function Homebody() {
-  const [router] = useState(() => createBrowserRouter([{ path: '*', element: <App /> }]))
+  const [router] = useState(() =>
+    createBrowserRouter([
+      {
+        path: '*',
+        element: <AppErrorBoundary><App /></AppErrorBoundary>,
+        errorElement: <RouteErrorFallback />,
+      },
+    ]),
+  )
   return <RouterProvider router={router} />
 }

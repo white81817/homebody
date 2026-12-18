@@ -565,6 +565,7 @@ export interface ReconstructionInfo {
 }
 
 export interface Room {
+  finishes?: RoomFinishes | null;
   id: string;
   name: string;
   type: "living" | "dining" | "kitchen" | "bedroom" | "master_bedroom" | "bathroom" | "balcony" | "entrance" | "study" | "storage" | "utility" | "corridor" | "other";
@@ -589,6 +590,12 @@ export interface RoomEdge {
   wallId: string;
   /** The side of the wall that faces into this room. */
   side: "left" | "right";
+}
+
+export interface RoomFinishes {
+  ceiling?: "flat" | "indirect_light" | "curved" | "wood_slat" | "exposed" | null;
+  floor?: "wood_light" | "herringbone" | "wood_walnut" | "tile_beige" | "terrazzo" | null;
+  wall?: "paint_cream" | "paint_white" | "slat_wood" | "stone_slab" | "system_cabinet" | "sage_accent" | null;
 }
 
 export interface RotateTokenResponse {

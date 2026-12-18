@@ -1,3 +1,5 @@
+import ReplacePicker from './ReplacePicker'
+import RoomFinishes from './RoomFinishes'
 import { Trash2, RotateCw, RotateCcw } from 'lucide-react'
 import { wallLength } from './lib/plan/derive'
 import {
@@ -175,6 +177,7 @@ export function FurnitureTools({
           <Trash2 />
         </button>
       </div>
+      <ReplacePicker plan={plan} item={f} commit={commit} />
       {appearance && <FurnitureAppearance item={f} plan={plan} commit={commit} />}
     </div>
   )
@@ -294,6 +297,7 @@ export default function Inspector(tools: Tools) {
           value={r.ceilingHeight ?? plan.defaults?.ceilingHeight ?? 2800}
           change={(ceilingHeight) => commit(updateRoom(plan, id, { ceilingHeight }))}
         />
+        <RoomFinishes {...tools} locked />
       </section>
     )
   if (f)

@@ -79,6 +79,7 @@ class GBox(_O):
 
 class GFurniture(_O):
     """Centre in metres relative to the geometry origin. Dimensions in millimetres."""
+
     kind: SafeText(80)
     label: SafeText(120) | None = None
     x: float

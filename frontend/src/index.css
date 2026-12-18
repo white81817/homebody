@@ -1088,3 +1088,15 @@ input[type='number'], .measure p, .catalog small {
 .price-grid strong, .rates strong, .accuracy b, .measure strong {
   color: var(--accent);
 }
+
+.workspace header .keyButton { background: #ebe4d7; color: #1b222c; font-weight: 650; white-space: nowrap; }
+.saveNotice { position: fixed; top: 64px; right: 24px; z-index: 20; background: #3b4553; color: white; padding: 7px 14px; border-radius: 8px; }
+.keys { width: min(740px,94vw); padding: 0; border: none; border-radius: 14px; color: #1b222c; background: white; text-align: left; }
+.keys::backdrop { background: #1b222c88; }
+.keyTitle, .keys p { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.keyTitle { background: #3b4553; padding: 14px 24px; }
+.keyTitle h2 { color: white; font-size: 20px; margin: 0; }
+.keyGroups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(290px,100%),1fr)); gap: 20px 32px; padding: 24px; }
+.keys h3 { color: #6f1710; margin: 0; border-bottom: 1px solid #ebe4d7; padding-bottom: 8px; }
+.keys p { margin: 12px 0; font-size: 14px; }
+.keys kbd { display: inline-block; margin-left: 4px; padding: 3px 7px; background: #faf9f6; border: 1px solid #cec7ba; border-bottom-width: 3px; border-radius: 5px; font: 600 13px system-ui; }

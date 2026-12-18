@@ -59,15 +59,22 @@ export function FurnitureTools({ plan, commit, selection, select }: Tools) {
         {[-1, 1].map((i) => (
           <button
             key={i}
-            title={i === 1 ? '順時針旋轉' : '逆時針旋轉'}
-            onClick={() => commit(replaceItem(plan, { ...f, rotation: angle(f.rotation + i * 15) }))}
+            title={i === 1 ? '順時針旋轉 (R)' : '逆時針旋轉 (⇧R)'}
+            onClick={() =>
+              commit(
+                replaceItem(plan, {
+                  ...f,
+                  rotation: angle(f.rotation + i * 15),
+                }),
+              )
+            }
           >
             {i === 1 ? <RotateCw /> : <RotateCcw />}15°
           </button>
         ))}
         {Math.round(f.rotation)}°
         <button
-          title="移除家具"
+          title="移除家具 (Delete)"
           onClick={() => {
             commit({ ...plan, furniture: plan.furniture?.filter((x) => x.id !== selection) })
             select('')

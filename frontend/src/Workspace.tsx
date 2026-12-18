@@ -1,3 +1,4 @@
+import Shortcuts, { mac } from './Shortcuts'
 import BrandLabel from './BrandLabel'
 import { useState, useEffect } from 'react'
 import { NavLink, useBlocker } from 'react-router-dom'
@@ -111,14 +112,20 @@ export default function Workspace({
           </NavLink>
         </nav>
         <div className="row">
-          <button title="復原" disabled={!past.length} onClick={() => undo()}>
+          <Shortcuts tools={{ ...tools, undo }} flush={() => save.flush()} saved={state.status === 'saved'} />
+          <button title={mac ? '復原 (⌘Z)' : '復原 (Ctrl+Z)'} disabled={!past.length} onClick={() => undo()}>
             <Undo2 />
           </button>
-          <button title="重做" disabled={!future.length} onClick={() => undo(true)}>
+          <button
+            title={mac ? '重做 (⇧⌘Z)' : '重做 (Ctrl+Y)'}
+            disabled={!future.length}
+            onClick={() => undo(true)}
+          >
             <Redo2 />
           </button>
           <button
             className="save"
+            title={mac ? '儲存 (⌘S)' : '儲存 (Ctrl+S)'}
             disabled={state.status !== 'pending' && state.status !== 'failed'}
             onClick={() => save.flush()}
           >

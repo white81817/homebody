@@ -131,9 +131,21 @@ export function Walker({
     camera.rotation.set(0, Math.atan2(-dx, -dy), 0, 'YXZ')
     const clear = () => pressed.clear()
     function key(e: KeyboardEvent) {
-      if (e.code === 'Escape') exit()
       if (
-        !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) ||
+        e.type === 'keydown' &&
+        (document.querySelector('dialog[open]') ||
+          e.isComposing ||
+          e.keyCode === 229 ||
+          e.altKey ||
+          (e.target instanceof HTMLElement &&
+            (e.target.isContentEditable || e.target.closest('input,textarea,select'))))
+      )
+        return
+      if (e.type === 'keydown' && e.code === 'Escape') exit()
+      if (
+        !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+          e.code,
+        ) ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey
@@ -279,8 +291,15 @@ export default function Viewer(tools: Tools) {
   const { center, span } = useMemo(() => framing(plan.walls), [plan.walls])
   const exit = useMemo(() => () => setWalking(false), [])
   const inside = walking && !!start
+  useEffect(() => {
+    function command(e: Event) {
+      if ((e as CustomEvent).detail === 'fit') restart((n) => n + 1)
+    }
+    window.addEventListener('homebody:view-command', command)
+    return () => window.removeEventListener('homebody:view-command', command)
+  }, [])
   return (
-    <div className="viewer">
+    <div className="viewer" data-walking={inside}>
       <Canvas
         shadows
         dpr={[1, 2]}
@@ -330,7 +349,7 @@ export default function Viewer(tools: Tools) {
             <input type="checkbox" checked={cut} onChange={(e) => setCut(e.target.checked)} /> 矮牆
           </label>
         )}
-        <button title="重設視角" onClick={() => restart(reset + 1)}>
+        <button title="重設視角 (0)" onClick={() => restart(reset + 1)}>
           <RotateCcw />
         </button>
       </div>

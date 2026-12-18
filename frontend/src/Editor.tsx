@@ -146,12 +146,24 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
     fail('')
   }
   useEffect(() => {
-    function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape') tool('select')
+    function command(e: Event) {
+      switch ((e as CustomEvent).detail) {
+        case 'cancel':
+          tool('select')
+          break
+        case 'fit':
+          setBox(bounds(plan))
+          break
+        case 'zoomIn':
+          zoom(0.8)
+          break
+        case 'zoomOut':
+          zoom(1.25)
+      }
     }
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [])
+    window.addEventListener('homebody:view-command', command)
+    return () => window.removeEventListener('homebody:view-command', command)
+  })
   const unit = Math.max(box.w, box.h) / 820
   function point(e: { clientX: number; clientY: number }): P {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse())
@@ -548,13 +560,13 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
           )}
         </svg>
         <div className="bar zoom">
-          <button title="縮小" onClick={() => zoom(1.25)}>
+          <button title="縮小 (-)" onClick={() => zoom(1.25)}>
             <Minus />
           </button>
-          <button title="符合畫面" onClick={() => setBox(bounds(plan))}>
+          <button title="符合畫面 (0)" onClick={() => setBox(bounds(plan))}>
             <Maximize />
           </button>
-          <button title="放大" onClick={() => zoom(0.8)}>
+          <button title="放大 (+)" onClick={() => zoom(0.8)}>
             <Plus />
           </button>
         </div>

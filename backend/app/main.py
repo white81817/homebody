@@ -23,6 +23,7 @@ from .api.billing import billing_return
 from .api.billing import router as billing_router
 from .api.catalog import router as catalog_router
 from .api.jobs import router as jobs_router
+from .api.photo3d import router as photo_router
 from .api.routes import router
 from .billing.ledger import CreditStore
 from .billing.metering import Meter
@@ -172,6 +173,7 @@ def create_app(
     app.include_router(catalog_router)
     app.include_router(layout_router)
     app.include_router(jobs_router)
+    app.include_router(photo_router)
     app.include_router(billing_router)
     app.get("/billing/return")(billing_return)
     app.post("/billing/return")(billing_return)

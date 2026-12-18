@@ -242,6 +242,13 @@ def save_project(project: Project, body: SaveProjectRequest, request: Request) -
     if body.plan.id != project["id"]:
         raise ApiError(422, "PLAN_ID_MISMATCH", "平面資料與專案不符。")
     ids = {item.catalog_id for item in body.plan.furniture or []}
+    if any(key.startswith("custom_") for key in ids):
+        ids.difference_update(row["id"] for row in request.app.state.db.list_custom_furniture(project["id"]))
+        # Keep already placed footprints editable after their model has been deleted.
+        previous = PlanV1.model_validate_json(project["plan_json"])
+        ids.difference_update(
+            f.catalog_id for f in previous.furniture or [] if f.catalog_id.startswith("custom_")
+        )
     if ids and not request.app.state.catalog.contains_all(ids):
         raise ApiError(422, "UNKNOWN_CATALOG_ID", "找不到家具目錄中的項目。")
     version, plan = _save(project, body.plan, body.version, request)

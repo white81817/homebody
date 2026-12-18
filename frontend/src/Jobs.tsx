@@ -21,7 +21,7 @@ export function useJob(id: string, floorplan: boolean) {
       .jobs(id, signal, token)
       .then((list) => {
         if (signal.aborted) return
-        const jobs = list.filter((j) => (j.kind === 'floorplan_3d') === floorplan)
+        const jobs = list.filter((j) => floorplan ? j.kind === 'floorplan_3d' : j.kind === 'photos_3d' || j.kind === 'video_3d')
         setJob(jobs.find(active) ?? jobs[0])
         setResult(jobs.find((j) => j.status === 'succeeded'))
         setReading(false)

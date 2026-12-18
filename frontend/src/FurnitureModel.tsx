@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import CustomGlbModel from './CustomGlbModel'
 import { ExtrudeGeometry, Shape } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { usePrimitive, type Primitive } from './lib/furniture/usePrimitive'
@@ -930,7 +931,7 @@ function Parts({ kind, real }: { kind: Primitive; real: Triple }) {
   return kind satisfies never
 }
 
-export default function FurnitureModel({ item, selected }: { item: FurnitureInstance; selected: boolean }) {
+export default function FurnitureModel({ item, selected, projectId }: { projectId?:string; item: FurnitureInstance; selected: boolean }) {
   const kind = usePrimitive(item.catalogId)
   const real: Triple = [item.size.w / 1000, item.size.h / 1000, item.size.d / 1000]
   return (
@@ -940,9 +941,13 @@ export default function FurnitureModel({ item, selected }: { item: FurnitureInst
       rotation-y={(-item.rotation * Math.PI) / 180}
       scale={real}
     >
-      <Finish.Provider value={item}>
-        <Parts kind={kind} real={real} />
-      </Finish.Provider>
+      {projectId && item.catalogId.startsWith('custom_') ? (
+        <CustomGlbModel projectId={projectId} itemId={item.catalogId} />
+      ) : (
+        <Finish.Provider value={item}>
+          <Parts kind={kind} real={real} />
+        </Finish.Provider>
+      )}
       {selected && (
         <mesh position={[0, 0.5, 0]}>
           <boxGeometry args={[1.01, 1.01, 1.01]} />

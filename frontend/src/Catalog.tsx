@@ -4,13 +4,41 @@ import { SymbolLines } from './FurnitureSymbol'
 import { Plus } from 'lucide-react'
 import { api, message } from './lib/api'
 import type { CatalogPage, CatalogFacets, CatalogItem } from './lib/plan/types.gen'
+import CustomFurniturePanel from './CustomFurniturePanel'
+
 export default function Catalog({
+  projectId,
   place,
   drag,
 }: {
+  projectId?: string
   place: (item: CatalogItem) => void
   drag: (item: CatalogItem | null) => void
 }) {
+  const [mine, setMine] = useState(false)
+  return (
+    <section className="catalog">
+      <h3>家具目錄</h3>
+      {projectId && (
+        <div className="photo-tabs">
+          <button aria-pressed={!mine} onClick={() => setMine(false)}>
+            內建目錄
+          </button>
+          <button aria-pressed={mine} onClick={() => setMine(true)}>
+            我的家具
+          </button>
+        </div>
+      )}
+      {mine && projectId ? (
+        <CustomFurniturePanel key={projectId} projectId={projectId} place={place} drag={drag} />
+      ) : (
+        <BuiltinCatalog place={place} drag={drag} />
+      )}
+    </section>
+  )
+}
+
+function BuiltinCatalog({ place, drag }: Parameters<typeof Catalog>[0]) {
   const [filters, set] = useState({ q: '', room_group: '' })
   const [page, show] = useState<CatalogPage>()
   const [facets, fill] = useState<CatalogFacets>()
@@ -53,8 +81,8 @@ export default function Catalog({
     }
   }, [filters])
   return (
-    <section className="catalog">
-      <h3>家具目錄 {page && <small>共 {page.total} 件</small>}</h3>
+    <>
+      {page && <small>共 {page.total} 件</small>}
       <input
         placeholder="搜尋家具、空間或風格"
         maxLength={120}
@@ -114,6 +142,6 @@ export default function Catalog({
           </article>
         </Fragment>
       ))}
-    </section>
+    </>
   )
 }

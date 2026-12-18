@@ -18,7 +18,7 @@ const python = process.env.HOMEBODY_PYTHON ?? '.venv/bin/python'
 const base = `http://127.0.0.1:${port}`
 // `.env` is ignored and the environment is cleared, so no provider key can reach the server.
 const server = [
-  `cd ../backend && env -i PYTHONDONTWRITEBYTECODE=1 ${python} -c`,
+  `cd ../backend && env -i PHOTO3D_PROVIDER=mock PYTHONDONTWRITEBYTECODE=1 ${python} -c`,
   JSON.stringify(
     'from app.main import create_app, Settings; import uvicorn; ' +
       `uvicorn.run(create_app(Settings(_env_file=None, vision_provider="mock", data_dir=${JSON.stringify(data)})), ` +

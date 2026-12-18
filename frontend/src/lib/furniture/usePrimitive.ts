@@ -149,6 +149,7 @@ const models = new Map<string, Promise<Primitive>>()
 export function usePrimitive(id: string) {
   const [kind, setKind] = useState<Primitive>('box')
   useEffect(() => {
+    if (id.startsWith('custom_')) return
     let active = true
     let lookup = models.get(id)
     if (!lookup) {

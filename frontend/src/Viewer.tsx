@@ -266,7 +266,7 @@ export function Orbit({ tools, center, span }: { tools: Tools; center: P; span: 
   return (
     <group ref={furniture}>
       {plan.furniture?.map((f) => (
-        <FurnitureModel key={f.id} item={preview?.id === f.id ? preview : f} selected={selection === f.id} />
+        <FurnitureModel projectId={tools.plan.id} key={f.id} item={preview?.id === f.id ? preview : f} selected={selection === f.id} />
       ))}
     </group>
   )
@@ -328,7 +328,7 @@ export default function Viewer(tools: Tools) {
           <>
             <Walker key={reset} space={space} start={start} exit={exit} />
             {plan.furniture?.map((f) => (
-              <FurnitureModel key={f.id} item={f} selected={false} />
+              <FurnitureModel projectId={tools.plan.id} key={f.id} item={f} selected={false} />
             ))}
           </>
         ) : (

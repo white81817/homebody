@@ -119,7 +119,7 @@ export function FurnitureSymbol({ item }: { item: FurnitureInstance }) {
       transform={`translate(${-w / 2} ${-d / 2}) scale(${w / 100} ${d / 100})`}
       strokeWidth={1.3}
     >
-      <SymbolLines kind={kind} />
+      {item.catalogId.startsWith('custom_') ? <g fill="none" stroke="#3B4553"><rect x="3" y="3" width="94" height="94" rx="6"/><path d="M36 43l14-8 14 8v15l-14 8-14-8zM36 43l14 8 14-8M50 51v15"/></g> : <SymbolLines kind={kind} />}
     </g>
   )
 }

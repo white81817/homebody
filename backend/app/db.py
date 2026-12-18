@@ -21,6 +21,14 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS custom_furniture (
+ id TEXT PRIMARY KEY, project_id TEXT NOT NULL, name_zh TEXT NOT NULL,
+ room_group TEXT NOT NULL, category TEXT NOT NULL, width_mm INTEGER NOT NULL,
+ depth_mm INTEGER NOT NULL, height_mm INTEGER NOT NULL, color_hex TEXT, material TEXT,
+ glb_key TEXT NOT NULL, thumb_key TEXT NOT NULL, model_used TEXT, vertex_count INTEGER,
+ created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS custom_project ON custom_furniture(project_id);
 CREATE TABLE IF NOT EXISTS catalog (
     id TEXT PRIMARY KEY,
     slug TEXT UNIQUE NOT NULL,
@@ -195,6 +203,50 @@ class Database:
         finally:
             c.close()
 
+    def create_custom_furniture(self, row):
+        with self.conn() as c:
+            c.execute(
+                """INSERT INTO custom_furniture SELECT :id,:project_id,:name_zh,:room_group,:category,
+             :width_mm,:depth_mm,:height_mm,:color_hex,:material,:glb_key,:thumb_key,:model_used,
+             :vertex_count,:created_at WHERE EXISTS(SELECT 1 FROM projects WHERE id=:project_id)""",
+                row,
+            )
+
+    def list_custom_furniture(self, project_id):
+        with self.conn() as c:
+            return [
+                dict(r)
+                for r in c.execute(
+                    "SELECT * FROM custom_furniture WHERE project_id=? ORDER BY created_at DESC",
+                    (project_id,),
+                )
+            ]
+
+    def get_custom_furniture(self, project_id, item_id):
+        with self.conn() as c:
+            r = c.execute(
+                "SELECT * FROM custom_furniture WHERE project_id=? AND id=?", (project_id, item_id)
+            ).fetchone()
+            return dict(r) if r else None
+
+    def delete_custom_furniture(self, project_id, item_id):
+        with self.conn() as c:
+            return c.execute(
+                "DELETE FROM custom_furniture WHERE project_id=? AND id=?", (project_id, item_id)
+            ).rowcount
+
+    def count_photo3d_jobs_today(self):
+        with self.conn() as c:
+            return c.execute(
+                "SELECT COUNT(*) FROM jobs WHERE kind='photo3d' AND date(created_at)=date('now')"
+            ).fetchone()[0]
+
+    def count_photo3d_jobs_project(self, project_id):
+        with self.conn() as c:
+            return c.execute(
+                "SELECT COUNT(*) FROM jobs WHERE kind='photo3d' AND project_id=?", (project_id,)
+            ).fetchone()[0]
+
     def ping(self) -> bool:
         try:
             with self.conn() as c:
@@ -312,6 +364,7 @@ class Database:
                 if not eligible:
                     c.execute("ROLLBACK")
                     return False
+            c.execute("DELETE FROM custom_furniture WHERE project_id=?", (pid,))
             cur = c.execute("DELETE FROM projects WHERE id = ?", (pid,))
             c.execute("DELETE FROM extraction_cache WHERE project_id = ?", (pid,))
             c.execute(

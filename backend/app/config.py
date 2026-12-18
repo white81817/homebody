@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     privacy_notice_file: Path = REPO_DIR / "docs" / "PRIVACY_zh-TW.md"
 
     # --- vision provider ---------------------------------------------------
+    photo3d_enabled: bool = True
+    photo3d_provider: Literal["auto", "mock", "fal", "disabled"] = "auto"
+    fal_key: SecretStr | None = None
+    fal_3d_model: str = "fal-ai/trellis"
+    fal_bg_model: str = "fal-ai/birefnet/v2"
+    fal_queue_base_url: str = "https://queue.fal.run"
+    photo3d_timeout_s: float = 300.0
+    daily_photo3d_limit: int = 10
+    project_photo3d_limit: int = 20
+
     vision_provider: Literal["auto", "mock", "anthropic", "openai", "gemini"] = "auto"
     """auto = first provider with an API key, else mock."""
     vision_model: str | None = None

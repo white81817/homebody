@@ -112,6 +112,7 @@ def _enqueue_locked(
     input_meta: dict[str, Any],
     plan_version: int | None,
     work,
+    reserve_quota=None,
 ) -> JobResponse:
     """Sync (runs in a worker thread): metering + spend guard + job row. Submission happens on the loop."""
     s = _settings(request)
@@ -129,11 +130,15 @@ def _enqueue_locked(
     if res is not None and res.existing:
         raise ApiError(409, "IDEMPOTENCY_CONFLICT", "請使用新的 Idempotency-Key。")
     try:
-        exhausted = db.reserve_usage(
-            [
-                ("recon_project", project["id"], s.project_reconstruction_limit),
-                ("recon_day", utc_day(), s.daily_reconstruction_limit),
-            ]
+        exhausted = (
+            reserve_quota()
+            if reserve_quota
+            else db.reserve_usage(
+                [
+                    ("recon_project", project["id"], s.project_reconstruction_limit),
+                    ("recon_day", utc_day(), s.daily_reconstruction_limit),
+                ]
+            )
         )
         if exhausted:
             if exhausted == "deleted":

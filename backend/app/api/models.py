@@ -8,6 +8,7 @@ from pydantic import ConfigDict, Field, model_validator
 
 from ..billing.plans import PlanEntitlements, Product
 from ..catalog import CatalogItem
+from ..photo3d.analyze import CustomFurnitureItem
 from ..plan.schema import AssetKind, Crop, FurnitureInstance, Id, Model, PlanV1, PlanWarning, PxPoint
 from ..plan.validate import Issue
 
@@ -274,6 +275,8 @@ class JobUsage(Model):
 
 
 class JobResult(Model):
+    custom_furniture_id: Id | None = None
+    custom_furniture: CustomFurnitureItem | None = None
     plan: PlanV1 | None = None
     """Photo/video jobs: an editable draft (not saved; PUT it like an /extract draft)."""
     warnings: list[PlanWarning] = Field(default_factory=list)
@@ -291,7 +294,7 @@ class JobError(Model):
     message: str
 
 
-JobKind = Literal["photos_3d", "video_3d", "floorplan_3d"]
+JobKind = Literal["photos_3d", "video_3d", "floorplan_3d", "photo3d"]
 JobStatus = Literal["queued", "running", "succeeded", "failed"]
 
 

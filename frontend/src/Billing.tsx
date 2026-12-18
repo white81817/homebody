@@ -88,6 +88,7 @@ type Feature = PlanEntitlements['features'][number]
 const labels: Record<Feature, string> = {
   floorplan_extract: '平面圖辨識',
   autolayout: 'AI 自動配置',
+  photo3d: '照片轉 3D 家具',
   photo_to_3d: '照片重建',
   video_to_3d: '影片重建',
   astra_model: '高品質 3D 模型',

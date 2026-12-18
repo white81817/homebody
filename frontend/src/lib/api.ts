@@ -1,4 +1,5 @@
 import type {
+  CustomFurnitureItem,
   AccountResponse,
   CreateAccountResponse,
   CheckoutResponse,
@@ -86,7 +87,41 @@ const json = (body: unknown, method = 'POST') => ({
 function wallet(token?: string): Record<string, string> {
   return token ? { 'X-Account-Token': token } : {}
 }
+export type FurnitureDetails = Omit<CustomFurnitureItem, 'id' | 'createdAt' | 'modelUsed' | 'vertexCount'>
+export type PhotoPrep = {
+  prepId: string
+  analysis: FurnitureDetails & {
+    found: boolean
+    bbox: number[]
+    notes?: string
+  }
+}
+const photoUrl = async (id: string, path: string) =>
+  URL.createObjectURL(await request<Blob>(path, {}, id, true))
 export const api = {
+  photo3dConfig: () => request<{ enabled: boolean }>('/photo3d/config'),
+  preparePhoto3D: (id: string, file: File, token?: string) => {
+    const body = new FormData()
+    body.append('file', file)
+    return request<PhotoPrep>('/photo3d/prepare', { method: 'POST', headers: wallet(token), body }, id)
+  },
+  generatePhoto3D: (id: string, input: FurnitureDetails & { prepId: string }, token?: string) => {
+    const opts = json(input)
+    return request<JobResponse>(
+      '/photo3d/generate',
+      { ...opts, headers: { ...opts.headers, ...wallet(token) } },
+      id,
+    )
+  },
+  listCustomFurniture: (id: string) => request<CustomFurnitureItem[]>('/custom-furniture', {}, id),
+  deleteCustomFurniture: (id: string, key: string) =>
+    request<void>('/custom-furniture/' + encodeURIComponent(key), { method: 'DELETE' }, id),
+  customFurnitureGlbBlob: (id: string, key: string) =>
+    request<Blob>('/custom-furniture/' + encodeURIComponent(key) + '/model.glb', {}, id, true),
+  customFurnitureThumbUrl: (id: string, key: string) =>
+    photoUrl(id, '/custom-furniture/' + encodeURIComponent(key) + '/thumbnail.png'),
+  photo3dPrepImageUrl: (id: string, key: string) =>
+    photoUrl(id, '/photo3d/preps/' + encodeURIComponent(key) + '/image'),
   createAccount: () => request<CreateAccountResponse>('/accounts', { method: 'POST' }),
   account: (token: string) => request<AccountResponse>('/accounts/me', { headers: wallet(token) }),
   order: (id: string, token: string, signal: AbortSignal) =>

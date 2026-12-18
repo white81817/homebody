@@ -656,7 +656,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
       </div>
       <aside>
         {catalog ? (
-          <Catalog place={place} drag={(c) => (item.current = c)} />
+          <Catalog projectId={id} place={place} drag={(c) => (item.current = c)} />
         ) : (
           <>
             <AreaCalibration plan={plan} apply={applyScale} line={() => tool('scale')} />

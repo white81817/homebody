@@ -14,6 +14,7 @@ from apiutil import client_for, make_settings, new_project, save_calibrated_samp
 from test_reconstruction import wait_job
 
 PUBLIC = {
+    ("GET", "/api/photo3d/config"),
     ("GET", "/billing/return"),
     ("POST", "/billing/return"),
     ("GET", "/api/health"),
@@ -35,6 +36,13 @@ ACCOUNT = {
 SIGNED = {("GET", "/api/files/{project_id}/{file_id}")}
 WEBHOOK = {("POST", "/api/payments/webhook/{provider_name}")}  # signature-verified (test_security_payments)
 PROJECT = {
+    ("POST", "/api/projects/{project_id}/photo3d/prepare"),
+    ("POST", "/api/projects/{project_id}/photo3d/generate"),
+    ("GET", "/api/projects/{project_id}/photo3d/preps/{prep_id}/image"),
+    ("GET", "/api/projects/{project_id}/custom-furniture"),
+    ("DELETE", "/api/projects/{project_id}/custom-furniture/{item_id}"),
+    ("GET", "/api/projects/{project_id}/custom-furniture/{item_id}/model.glb"),
+    ("GET", "/api/projects/{project_id}/custom-furniture/{item_id}/thumbnail.png"),
     ("GET", "/api/projects/{project_id}"),
     ("PUT", "/api/projects/{project_id}"),
     ("DELETE", "/api/projects/{project_id}"),
@@ -94,6 +102,8 @@ def concrete(path: str, owner: dict, ids_from: dict) -> str:
         path.replace("{project_id}", owner["id"])
         .replace("{job_id}", ids_from["job"])
         .replace("{asset_id}", ids_from["asset"])
+        .replace("{prep_id}", "prep_" + "a" * 24)
+        .replace("{item_id}", "custom_0123456789ab")
     )
 
 

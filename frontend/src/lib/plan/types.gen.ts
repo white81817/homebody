@@ -174,6 +174,21 @@ export interface CrossCheckMismatch {
   diffPct: number;
 }
 
+export interface CustomFurnitureItem {
+  nameZh: string;
+  roomGroup: "客廳" | "餐廳" | "臥室" | "書房" | "廚房與家電" | "衛浴" | "玄關與收納";
+  category: string;
+  widthMm: number;
+  depthMm: number;
+  heightMm: number;
+  colorHex?: string;
+  material?: "fabric" | "leather" | "wood_light" | "wood_walnut" | "stone" | "matte_lacquer" | "metal" | "glass";
+  id: string;
+  createdAt: string;
+  modelUsed: string;
+  vertexCount: number;
+}
+
 export interface Defaults {
   wallHeight?: number;
   ceilingHeight?: number;
@@ -276,7 +291,7 @@ export interface JobError {
 
 export interface JobResponse {
   id: string;
-  kind: "photos_3d" | "video_3d" | "floorplan_3d";
+  kind: "photos_3d" | "video_3d" | "floorplan_3d" | "photo3d";
   status: "queued" | "running" | "succeeded" | "failed";
   createdAt: string;
   updatedAt: string;
@@ -289,6 +304,8 @@ export interface JobResponse {
 }
 
 export interface JobResult {
+  customFurnitureId?: string | null;
+  customFurniture?: CustomFurnitureItem | null;
   /** Photo/video jobs: an editable draft (not saved; PUT it like an /extract draft). */
   plan?: PlanV1 | null;
   warnings?: PlanWarning[];
@@ -427,7 +444,7 @@ export interface PlanEntitlements {
   nameZh: string;
   priceTwdMonthly: number;
   monthlyCredits: number;
-  features: ("floorplan_extract" | "autolayout" | "photo_to_3d" | "video_to_3d" | "astra_model" | "hq_render" | "export_elevation_dxf")[];
+  features: ("floorplan_extract" | "autolayout" | "photo3d" | "photo_to_3d" | "video_to_3d" | "astra_model" | "hq_render" | "export_elevation_dxf")[];
   costOverrides?: Record<string, number>;
   maxConcurrentJobs?: number;
   commercialUse?: boolean;

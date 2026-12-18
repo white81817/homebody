@@ -1,3 +1,4 @@
+import type { AuditResult } from '../SpatialAudit'
 import type {
   CustomFurnitureItem,
   AccountResponse,
@@ -98,7 +99,32 @@ export type PhotoPrep = {
 }
 const photoUrl = async (id: string, path: string) =>
   URL.createObjectURL(await request<Blob>(path, {}, id, true))
+export type PlannerTurn = { role: 'user' | 'assistant'; content: string }
+export type PlannerProposal = {
+  id: string
+  title: string
+  styleTag: string
+  summary: string
+  plan: PlanV1
+  auditSummary: Pick<AuditResult, 'score' | 'issueCount' | 'criticalCount'>
+}
+export type PlannerChat = {
+  plan: PlanV1
+  message: string
+  history?: PlannerTurn[]
+  mode?: 'auto' | 'propose' | 'refine'
+}
 export const api = {
+  plannerChat: (id: string, body: PlannerChat) =>
+    request<{ reply: string; proposals: PlannerProposal[] }>('/planner/chat', json(body), id),
+  plannerAudit: (id: string, plan: PlanV1) => request<AuditResult>('/planner/audit', json({ plan }), id),
+  plannerAutofix: (id: string, plan: PlanV1) =>
+    request<{
+      plan: PlanV1
+      changes: string[]
+      summary: string
+      audit: AuditResult
+    }>('/planner/autofix', json({ plan }), id),
   photo3dConfig: () => request<{ enabled: boolean }>('/photo3d/config'),
   preparePhoto3D: (id: string, file: File, token?: string) => {
     const body = new FormData()

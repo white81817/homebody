@@ -1,6 +1,8 @@
 import Shortcuts, { mac } from './Shortcuts'
 import BrandLabel from './BrandLabel'
-import { useState, useEffect } from 'react'
+import PlannerDrawer from './PlannerDrawer'
+import { auditPlan } from './SpatialAudit'
+import { useMemo, useState, useEffect } from 'react'
 import { NavLink, useBlocker } from 'react-router-dom'
 import { Box, PanelsTopLeft, Scan, Undo2, Redo2, Cloud } from 'lucide-react'
 import { deriveRooms } from './lib/plan/derive'
@@ -76,6 +78,8 @@ export default function Workspace({
     setPlan(next)
     save.queue(next)
   }
+  const [planner, showPlanner] = useState(false)
+  const audit = useMemo(() => auditPlan(plan), [plan])
   const tools = { plan, commit, selection, select }
   const issues = outputIssues(plan)
   const root = '/p/' + plan.id + '/'
@@ -112,6 +116,12 @@ export default function Workspace({
           </NavLink>
         </nav>
         <div className="row">
+          <button className="planner-launch" onClick={() => showPlanner(true)}>
+            AI 空間規劃師
+            <small className={audit.issueCount ? 'attention' : ''}>
+              {audit.issueCount ? audit.issueCount + ' 項動線提醒' : '健檢良好'}
+            </small>
+          </button>
           <Shortcuts tools={{ ...tools, undo }} flush={() => save.flush()} saved={state.status === 'saved'} />
           <button title={mac ? '復原 (⌘Z)' : '復原 (Ctrl+Z)'} disabled={!past.length} onClick={() => undo()}>
             <Undo2 />
@@ -142,6 +152,7 @@ export default function Workspace({
           </button>
         </div>
       </header>
+      <PlannerDrawer {...tools} audit={audit} open={planner} close={() => showPlanner(false)} />
       {state.error && (
         <div role="alert">
           {state.error}{' '}

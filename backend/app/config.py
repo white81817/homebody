@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     project_extraction_limit: int = 5
     daily_extraction_limit: int = 200
     daily_autolayout_limit: int = 100
+    daily_planner_limit: int = 40
+    planner_provider: Literal["auto", "mock", "openai"] = "auto"
 
     # --- uploads / projects ------------------------------------------------
     max_upload_bytes: int = 15 * 1024 * 1024

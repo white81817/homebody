@@ -1,0 +1,1570 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homebody.local/schema/homebody.plan.1.1.json",
+  "$defs": {
+    "AssetRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "glb",
+            "blend",
+            "blender_script",
+            "geometry_json"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sizeBytes": {
+          "minimum": 0,
+          "title": "Sizebytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "sizeBytes"
+      ],
+      "title": "AssetRef",
+      "type": "object"
+    },
+    "Column": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "polygon": {
+          "items": {
+            "$ref": "#/$defs/Pt"
+          },
+          "maxItems": 64,
+          "minItems": 3,
+          "title": "Polygon",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "polygon"
+      ],
+      "title": "Column",
+      "type": "object"
+    },
+    "Crop": {
+      "additionalProperties": false,
+      "description": "Rectangle on the original normalised PNG, in pixels.",
+      "properties": {
+        "x": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Y",
+          "type": "integer"
+        },
+        "width": {
+          "maximum": 20000,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 20000,
+          "minimum": 1,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "Crop",
+      "type": "object"
+    },
+    "Defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "wallHeight": {
+          "default": 3000,
+          "maximum": 20000,
+          "minimum": 500,
+          "title": "Wallheight",
+          "type": "integer"
+        },
+        "ceilingHeight": {
+          "default": 2800,
+          "maximum": 20000,
+          "minimum": 500,
+          "title": "Ceilingheight",
+          "type": "integer"
+        },
+        "doorHeight": {
+          "default": 2100,
+          "maximum": 20000,
+          "minimum": 500,
+          "title": "Doorheight",
+          "type": "integer"
+        }
+      },
+      "title": "Defaults",
+      "type": "object"
+    },
+    "DimensionAnnotation": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "description": "Raw text as read, e.g. ``3,600`` or ``360cm``.",
+          "maxLength": 40,
+          "title": "Text",
+          "type": "string"
+        },
+        "valueMm": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Valuemm",
+          "type": "integer"
+        },
+        "a": {
+          "$ref": "#/$defs/Pt"
+        },
+        "b": {
+          "$ref": "#/$defs/Pt"
+        },
+        "axis": {
+          "enum": [
+            "h",
+            "v",
+            "other"
+          ],
+          "title": "Axis",
+          "type": "string"
+        },
+        "usedForScale": {
+          "title": "Usedforscale",
+          "type": "boolean"
+        },
+        "residualPct": {
+          "anyOf": [
+            {
+              "maximum": 1000000.0,
+              "minimum": -1000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(printed − measured) / printed × 100 under the final scale.",
+          "title": "Residualpct"
+        }
+      },
+      "required": [
+        "text",
+        "valueMm",
+        "a",
+        "b",
+        "axis",
+        "usedForScale"
+      ],
+      "title": "DimensionAnnotation",
+      "type": "object"
+    },
+    "Extraction": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "anthropic",
+            "openai",
+            "gemini",
+            "mock"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 100,
+          "title": "Model",
+          "type": "string"
+        },
+        "at": {
+          "maxLength": 40,
+          "title": "At",
+          "type": "string"
+        },
+        "imageSha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Imagesha256",
+          "type": "string"
+        },
+        "promptVersion": {
+          "maxLength": 40,
+          "title": "Promptversion",
+          "type": "string"
+        },
+        "needsCalibration": {
+          "description": "Metric output requires explicit confirmation, even with printed dimensions.",
+          "title": "Needscalibration",
+          "type": "boolean"
+        },
+        "areaLabels": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 80,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arealabels"
+        },
+        "scaleSuggestion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScaleSuggestion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unitCandidates": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/UnitCandidate"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unitcandidates"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/PlanWarning"
+          },
+          "maxItems": 500,
+          "title": "Warnings",
+          "type": "array"
+        },
+        "unplacedOpenings": {
+          "items": {
+            "$ref": "#/$defs/UnplacedOpening"
+          },
+          "maxItems": 1000,
+          "title": "Unplacedopenings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "at",
+        "imageSha256",
+        "promptVersion",
+        "needsCalibration"
+      ],
+      "title": "Extraction",
+      "type": "object"
+    },
+    "FurnitureInstance": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "catalogId": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Catalogid",
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/Pt",
+          "description": "Footprint centre in plan mm."
+        },
+        "rotation": {
+          "description": "Clockwise degrees from back facing -y. Editor snaps to 15 degrees.",
+          "maximum": 360,
+          "minimum": -360,
+          "title": "Rotation",
+          "type": "number"
+        },
+        "size": {
+          "$ref": "#/$defs/FurnitureSize",
+          "description": "Editable millimetre snapshot, independent of later catalogue updates."
+        },
+        "elevation": {
+          "default": 0,
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Elevation",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Color"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "enum": [
+                "fabric",
+                "leather",
+                "wood_light",
+                "wood_walnut",
+                "stone",
+                "matte_lacquer",
+                "metal",
+                "glass"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material"
+        }
+      },
+      "required": [
+        "id",
+        "catalogId",
+        "at",
+        "rotation",
+        "size"
+      ],
+      "title": "FurnitureInstance",
+      "type": "object"
+    },
+    "FurnitureSize": {
+      "additionalProperties": false,
+      "properties": {
+        "w": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "W",
+          "type": "integer"
+        },
+        "d": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "D",
+          "type": "integer"
+        },
+        "h": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "w",
+        "d",
+        "h"
+      ],
+      "title": "FurnitureSize",
+      "type": "object"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "properties": {
+        "createdAt": {
+          "maxLength": 40,
+          "title": "Createdat",
+          "type": "string"
+        },
+        "updatedAt": {
+          "maxLength": 40,
+          "title": "Updatedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "createdAt",
+        "updatedAt"
+      ],
+      "title": "Meta",
+      "type": "object"
+    },
+    "Opening": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "wallId": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Wallid",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "door",
+            "sliding_door",
+            "window",
+            "opening"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Distance from wall.a along a→b to the opening's near jamb.",
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "Height",
+          "type": "integer"
+        },
+        "sill": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Sill",
+          "type": "integer"
+        },
+        "swing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Swing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Omitted when unknown — never guessed."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "assumed": {
+          "description": "Values that were defaulted rather than observed or user-confirmed.",
+          "items": {
+            "enum": [
+              "height",
+              "sill",
+              "swing",
+              "width"
+            ],
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Assumed",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "wallId",
+        "type",
+        "offset",
+        "width",
+        "height",
+        "sill"
+      ],
+      "title": "Opening",
+      "type": "object"
+    },
+    "PlanWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "AREA_SCALE_APPLIED",
+            "AREA_SCALE_NO_ROOMS",
+            "AREA_SCALE_OUT_OF_RANGE",
+            "MULTI_UNIT",
+            "DASHED_PARTITIONS_REVIEW",
+            "ROOM_NOT_SPLIT",
+            "SCAN_APPROXIMATE",
+            "WALL_THICKNESS_ASSUMED",
+            "SCALE_ASSUMED",
+            "SCALE_INCONSISTENT",
+            "SCALE_SINGLE_AXIS",
+            "UNITS_AMBIGUOUS",
+            "OPENING_UNATTACHED",
+            "OPENING_OVERLAP",
+            "WALL_TOO_SHORT",
+            "ANGLED_WALL",
+            "DANGLING_WALL",
+            "UNLABELED_ROOM",
+            "ORPHAN_LABEL",
+            "COLLAPSED_ROOM",
+            "AREA_MISMATCH",
+            "COLUMN_NOT_MODELED",
+            "NO_ROOMS",
+            "OUT_OF_IMAGE",
+            "RECONSTRUCTION_APPROXIMATE",
+            "RECONSTRUCTION_NOTE",
+            "LOW_CONFIDENCE",
+            "DEMO_RESULT",
+            "MODEL_DIMENSION_MISMATCH"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "description": "zh-TW, shown in the UI.",
+          "maxLength": 500,
+          "title": "Message",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "PlanWarning",
+      "type": "object"
+    },
+    "Pt": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 1000000,
+          "minimum": -1000000,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Pt",
+      "type": "object"
+    },
+    "PxPoint": {
+      "additionalProperties": false,
+      "description": "A point in normalised-image pixel coordinates (may be fractional).",
+      "properties": {
+        "x": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "PxPoint",
+      "type": "object"
+    },
+    "ReconstructionInfo": {
+      "additionalProperties": false,
+      "description": "Provenance and accuracy of a photo/video → 3D reconstruction (§12, owner addition A).",
+      "properties": {
+        "jobId": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Jobid",
+          "type": "string"
+        },
+        "input": {
+          "enum": [
+            "photos",
+            "video"
+          ],
+          "title": "Input",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 40,
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 100,
+          "title": "Model",
+          "type": "string"
+        },
+        "at": {
+          "maxLength": 40,
+          "title": "At",
+          "type": "string"
+        },
+        "frameCount": {
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Framecount",
+          "type": "integer"
+        },
+        "confidence": {
+          "description": "The model's self-reported overall confidence (not a measured accuracy).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "estimatedErrorMm": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model's estimate of typical dimension error; verify on site.",
+          "title": "Estimatederrormm"
+        },
+        "scaleReference": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the metric scale was inferred from, e.g. \"door height 2100 mm (assumed)\".",
+          "title": "Scalereference"
+        },
+        "blender": {
+          "description": "Whether the model's Blender script was run (BLENDER_BIN), only stored, failed, or absent.",
+          "enum": [
+            "executed",
+            "stored",
+            "failed",
+            "none"
+          ],
+          "title": "Blender",
+          "type": "string"
+        },
+        "assets": {
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "maxItems": 10,
+          "title": "Assets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "jobId",
+        "input",
+        "provider",
+        "model",
+        "at",
+        "frameCount",
+        "confidence",
+        "blender"
+      ],
+      "title": "ReconstructionInfo",
+      "type": "object"
+    },
+    "Room": {
+      "additionalProperties": false,
+      "properties": {
+        "finishes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoomFinishes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "living",
+            "dining",
+            "kitchen",
+            "bedroom",
+            "master_bedroom",
+            "bathroom",
+            "balcony",
+            "entrance",
+            "study",
+            "storage",
+            "utility",
+            "corridor",
+            "other"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "polygon": {
+          "description": "Clear (inside-face) polygon, clockwise on screen; first point not repeated.",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          },
+          "maxItems": 400,
+          "minItems": 3,
+          "title": "Polygon",
+          "type": "array"
+        },
+        "edges": {
+          "description": "``edges[i]`` describes ``polygon[i] → polygon[(i+1) % n]``; null for short jogs.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RoomEdge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 400,
+          "title": "Edges",
+          "type": "array"
+        },
+        "ceilingHeight": {
+          "anyOf": [
+            {
+              "maximum": 20000,
+              "minimum": 500,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ceilingheight"
+        },
+        "labelAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "areaPing": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "坪 as printed on the plan (1 坪 = 3.305785 m²).",
+          "title": "Areaping"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "polygon"
+      ],
+      "title": "Room",
+      "type": "object"
+    },
+    "RoomEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "wallId": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Wallid",
+          "type": "string"
+        },
+        "side": {
+          "description": "The side of the wall that faces into this room.",
+          "enum": [
+            "left",
+            "right"
+          ],
+          "title": "Side",
+          "type": "string"
+        }
+      },
+      "required": [
+        "wallId",
+        "side"
+      ],
+      "title": "RoomEdge",
+      "type": "object"
+    },
+    "RoomFinishes": {
+      "additionalProperties": false,
+      "properties": {
+        "ceiling": {
+          "anyOf": [
+            {
+              "enum": [
+                "flat",
+                "indirect_light",
+                "curved",
+                "wood_slat",
+                "exposed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ceiling"
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "enum": [
+                "wood_light",
+                "herringbone",
+                "wood_walnut",
+                "tile_beige",
+                "terrazzo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Floor"
+        },
+        "wall": {
+          "anyOf": [
+            {
+              "enum": [
+                "paint_cream",
+                "paint_white",
+                "slat_wood",
+                "stone_slab",
+                "system_cabinet",
+                "sage_accent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall"
+        }
+      },
+      "title": "RoomFinishes",
+      "type": "object"
+    },
+    "ScaleSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 100,
+          "title": "Label",
+          "type": "string"
+        },
+        "areaM2": {
+          "exclusiveMinimum": 0,
+          "title": "Aream2",
+          "type": "number"
+        },
+        "roomIds": {
+          "description": "Empty for whole-unit areas. Otherwise use only these labelled rooms.",
+          "items": {
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "type": "string"
+          },
+          "maxItems": 300,
+          "title": "Roomids",
+          "type": "array"
+        },
+        "mmPerPx": {
+          "exclusiveMinimum": 0,
+          "title": "Mmperpx",
+          "type": "number"
+        },
+        "impliedInteriorM2": {
+          "exclusiveMinimum": 0,
+          "title": "Impliedinteriorm2",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "areaM2",
+        "mmPerPx",
+        "impliedInteriorM2"
+      ],
+      "title": "ScaleSuggestion",
+      "type": "object"
+    },
+    "ScanInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "enum": [
+            "roomplan",
+            "usdz",
+            "glb",
+            "obj",
+            "photos",
+            "video"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "approximate": {
+          "title": "Approximate",
+          "type": "boolean"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/PlanWarning"
+          },
+          "maxItems": 500,
+          "title": "Warnings",
+          "type": "array"
+        },
+        "unplacedOpenings": {
+          "items": {
+            "$ref": "#/$defs/ScanOpening"
+          },
+          "maxItems": 1000,
+          "title": "Unplacedopenings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "format",
+        "approximate"
+      ],
+      "title": "ScanInfo",
+      "type": "object"
+    },
+    "ScanOpening": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "door",
+            "sliding_door",
+            "window",
+            "opening"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "a": {
+          "$ref": "#/$defs/Pt"
+        },
+        "b": {
+          "$ref": "#/$defs/Pt"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "title": "Height",
+          "type": "integer"
+        },
+        "sill": {
+          "maximum": 20000,
+          "minimum": 0,
+          "title": "Sill",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "a",
+        "b",
+        "height",
+        "sill"
+      ],
+      "title": "ScanOpening",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Crop"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "imageId": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Imageid",
+          "type": "string"
+        },
+        "widthPx": {
+          "maximum": 20000,
+          "minimum": 1,
+          "title": "Widthpx",
+          "type": "integer"
+        },
+        "heightPx": {
+          "maximum": 20000,
+          "minimum": 1,
+          "title": "Heightpx",
+          "type": "integer"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "scaleMethod": {
+          "enum": [
+            "dimension_text",
+            "user_calibration",
+            "user_area",
+            "assumed"
+          ],
+          "title": "Scalemethod",
+          "type": "string"
+        },
+        "scaleConfidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Scaleconfidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "imageId",
+        "widthPx",
+        "heightPx",
+        "transform",
+        "scaleMethod",
+        "scaleConfidence"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "Swing": {
+      "additionalProperties": false,
+      "properties": {
+        "hinge": {
+          "description": "Which jamb carries the hinge: the one nearer wall.a or wall.b.",
+          "enum": [
+            "a",
+            "b"
+          ],
+          "title": "Hinge",
+          "type": "string"
+        },
+        "side": {
+          "description": "Which wall side the leaf opens toward.",
+          "enum": [
+            "left",
+            "right"
+          ],
+          "title": "Side",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hinge",
+        "side"
+      ],
+      "title": "Swing",
+      "type": "object"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "description": "``plan_mm = (px - originPx) * mmPerPx``. Rotation is not supported in v1.",
+      "properties": {
+        "mmPerPx": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Mmperpx",
+          "type": "number"
+        },
+        "originPx": {
+          "$ref": "#/$defs/PxPoint"
+        }
+      },
+      "required": [
+        "mmPerPx",
+        "originPx"
+      ],
+      "title": "Transform",
+      "type": "object"
+    },
+    "UnitCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "bbox": {
+          "$ref": "#/$defs/Crop"
+        }
+      },
+      "required": [
+        "label",
+        "bbox"
+      ],
+      "title": "UnitCandidate",
+      "type": "object"
+    },
+    "UnplacedOpening": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "door",
+            "sliding_door",
+            "window",
+            "opening"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "aPx": {
+          "$ref": "#/$defs/PxPoint"
+        },
+        "bPx": {
+          "$ref": "#/$defs/PxPoint"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        }
+      },
+      "required": [
+        "type",
+        "aPx",
+        "bPx"
+      ],
+      "title": "UnplacedOpening",
+      "type": "object"
+    },
+    "Wall": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "a": {
+          "$ref": "#/$defs/Pt"
+        },
+        "b": {
+          "$ref": "#/$defs/Pt",
+          "description": "Centreline endpoints."
+        },
+        "thickness": {
+          "maximum": 600,
+          "minimum": 50,
+          "title": "Thickness",
+          "type": "integer"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 20000,
+              "minimum": 500,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Defaults to ``defaults.wallHeight``.",
+          "title": "Height"
+        },
+        "kind": {
+          "enum": [
+            "exterior",
+            "interior",
+            "partition"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "enum": [
+                "solid",
+                "dashed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Style"
+        },
+        "needsReview": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Needsreview"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "a",
+        "b",
+        "thickness",
+        "kind"
+      ],
+      "title": "Wall",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "default": "homebody.plan/1.1",
+      "enum": [
+        "homebody.plan/1",
+        "homebody.plan/1.1"
+      ],
+      "title": "Schema",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_-]{1,40}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 100,
+      "title": "Name",
+      "type": "string"
+    },
+    "units": {
+      "const": "mm",
+      "default": "mm",
+      "title": "Units",
+      "type": "string"
+    },
+    "defaults": {
+      "$ref": "#/$defs/Defaults"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Source"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "scaleConfirmation": {
+      "anyOf": [
+        {
+          "enum": [
+            "user_calibration",
+            "user_area"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Confirmation for plans without a source image, such as scans.",
+      "title": "Scaleconfirmation"
+    },
+    "walls": {
+      "items": {
+        "$ref": "#/$defs/Wall"
+      },
+      "maxItems": 2000,
+      "title": "Walls",
+      "type": "array"
+    },
+    "openings": {
+      "items": {
+        "$ref": "#/$defs/Opening"
+      },
+      "maxItems": 1000,
+      "title": "Openings",
+      "type": "array"
+    },
+    "rooms": {
+      "items": {
+        "$ref": "#/$defs/Room"
+      },
+      "maxItems": 300,
+      "title": "Rooms",
+      "type": "array"
+    },
+    "columns": {
+      "items": {
+        "$ref": "#/$defs/Column"
+      },
+      "maxItems": 300,
+      "title": "Columns",
+      "type": "array"
+    },
+    "annotations": {
+      "items": {
+        "$ref": "#/$defs/DimensionAnnotation"
+      },
+      "maxItems": 500,
+      "title": "Annotations",
+      "type": "array"
+    },
+    "extraction": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Extraction"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "scan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScanInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reconstruction": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReconstructionInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "furniture": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/FurnitureInstance"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Furniture"
+    },
+    "meta": {
+      "$ref": "#/$defs/Meta"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "meta"
+  ],
+  "title": "PlanV1",
+  "type": "object"
+}

@@ -1,0 +1,118 @@
+.visual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.visual-grid button {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 5px;
+  background: white;
+  color: #1b222c;
+  border: 1px solid #ebe4d7;
+  border-radius: 10px;
+  padding: 6px;
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.4;
+}
+.visual-grid button:hover,
+.visual-grid button[aria-pressed='true'] {
+  border-color: #6f1710;
+  box-shadow: inset 0 0 0 1px #6f1710;
+}
+.visual-thumb,
+.finish-thumb {
+  display: block;
+  background: #f7f4ef;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.catalog article > .visual-thumb {
+  width: 76px;
+}
+aside .catalog article:nth-child(n) {
+  background: white;
+  border: 1px solid #ebe4d7;
+  border-radius: 10px;
+  margin: 6px 0;
+  display: flow-root;
+}
+.swap .visual-grid {
+  max-height: 360px;
+  overflow: auto;
+}
+.swap span {
+  padding: 3px 5px;
+  border-radius: 5px;
+  font-size: 12px;
+  margin-top: auto;
+}
+.fit {
+  background: #e2f3e6;
+  color: #205935;
+}
+.tight {
+  background: #fff0cc;
+  color: #794907;
+}
+.collision {
+  background: #fbe6e4;
+  color: #6f1710;
+}
+.style-panel {
+  background: white;
+  color: #3b4553;
+  padding: 12px;
+  border-bottom: 1px solid #ebe4d7;
+}
+.style-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.viewer .style-panel {
+  position: absolute;
+  left: 12px;
+  top: 76px;
+  max-height: calc(100% - 145px);
+  overflow: auto;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+.viewer .style-panel[open] {
+  width: min(300px, 90%);
+}
+.room-style select,
+.room-style .primary {
+  width: 100%;
+  margin-top: 10px;
+}
+.room-style label {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  gap: 6px;
+}
+.room-style input[type='checkbox'] {
+  width: auto;
+  accent-color: #6f1710;
+}
+.room-style h3,
+.swap h3 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+}
+.load-error {
+  max-width: 520px;
+  margin: 12vh auto;
+  background: white;
+  color: #1b222c;
+}
+.load-error a {
+  margin-left: 16px;
+  color: #6f1710;
+}

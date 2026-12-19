@@ -1,0 +1,748 @@
+[
+  {
+    "id": "ikea-70351886",
+    "slug": "kallax-art-70351886",
+    "name_zh": "雙層四格櫃",
+    "name_original": "KALLAX",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "shelf",
+    "style_tags": [
+      "北歐",
+      "日式無印"
+    ],
+    "width_mm": 770,
+    "depth_mm": 390,
+    "height_mm": 770,
+    "price": 1799,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/cabinets/open-storage/kallax-art-70351886",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shelf",
+      "params": {
+        "levels": 2
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "70351886",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-20351884",
+    "slug": "kallax-art-20351884",
+    "name_zh": "八格層架",
+    "name_original": "KALLAX",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "shelf",
+    "style_tags": [
+      "北歐",
+      "奶油風"
+    ],
+    "width_mm": 770,
+    "depth_mm": 390,
+    "height_mm": 1470,
+    "price": 2599,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/cabinets/open-storage/kallax-art-20351884",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shelf",
+      "params": {
+        "levels": 4
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "20351884",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-00522047",
+    "slug": "billy-art-00522047",
+    "name_zh": "高書櫃",
+    "name_original": "BILLY",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "shelf",
+    "style_tags": [
+      "北歐",
+      "奶油風"
+    ],
+    "width_mm": 800,
+    "depth_mm": 280,
+    "height_mm": 2020,
+    "price": 2499,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/cabinets/bookcases/billy-art-00522047",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shelf",
+      "params": {
+        "levels": 5
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "00522047",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-39019188",
+    "slug": "malm-spr-39019188",
+    "name_zh": "高床頭雙人床框",
+    "name_original": "MALM",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "bed",
+    "style_tags": [
+      "日式無印",
+      "北歐"
+    ],
+    "width_mm": 1660,
+    "depth_mm": 2090,
+    "height_mm": 1000,
+    "price": 9990,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/beds/bed-frames/malm-spr-39019188",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bed",
+      "params": {
+        "headboard": true
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "39019188",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-70355115",
+    "slug": "pax-art-70355115",
+    "name_zh": "衣櫃框架",
+    "name_original": "PAX",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "wardrobe",
+    "style_tags": [
+      "北歐",
+      "現代簡約"
+    ],
+    "width_mm": 1000,
+    "depth_mm": 580,
+    "height_mm": 2010,
+    "price": 3500,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/wardrobes/system-wardrobes/pax-art-70355115",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "doors": 0
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "70355115",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-19508999",
+    "slug": "ektorp-spr-19508999",
+    "name_zh": "三人座沙發",
+    "name_original": "EKTORP",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "sofa",
+    "style_tags": [
+      "北歐",
+      "奶油風"
+    ],
+    "width_mm": 2180,
+    "depth_mm": 880,
+    "height_mm": 880,
+    "price": 15900,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/sofas/sofas/ektorp-spr-19508999",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 3
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "19508999",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-39658916",
+    "slug": "poang-spr-39658916",
+    "name_zh": "曲木扶手椅",
+    "name_original": "POÄNG",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "chair",
+    "style_tags": [
+      "北歐",
+      "日式無印"
+    ],
+    "width_mm": 680,
+    "depth_mm": 820,
+    "height_mm": 1000,
+    "price": 2999,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/armchairs-footstool-and-sofa-tables/armchairs/poang-spr-39658916",
+    "model": {
+      "kind": "parametric",
+      "primitive": "chair",
+      "params": {
+        "seatHeightMm": 450
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "39658916",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-10449909",
+    "slug": "lack-art-10449909",
+    "name_zh": "方形邊桌",
+    "name_original": "LACK",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "table",
+    "style_tags": [
+      "北歐",
+      "現代簡約"
+    ],
+    "width_mm": 550,
+    "depth_mm": 550,
+    "height_mm": 450,
+    "price": 399,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/sofa-tables/sofa-tables-and-side-tables/lack-art-10449909",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "topThicknessMm": 30
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "10449909",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-10407928",
+    "slug": "brimnes-art-10407928",
+    "name_zh": "三門衣櫃",
+    "name_original": "BRIMNES",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "wardrobe",
+    "style_tags": [
+      "北歐",
+      "奶油風"
+    ],
+    "width_mm": 1170,
+    "depth_mm": 500,
+    "height_mm": 1900,
+    "price": 6990,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/wardrobes/solitaire-wardrobes/brimnes-art-10407928",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "doors": 3
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "10407928",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-79482821",
+    "slug": "kivik-spr-79482821",
+    "name_zh": "雙人座沙發",
+    "name_original": "KIVIK",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "sofa",
+    "style_tags": [
+      "現代簡約",
+      "工業風"
+    ],
+    "width_mm": 1900,
+    "depth_mm": 950,
+    "height_mm": 830,
+    "price": 16900,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/sofas/sofas/kivik-spr-79482821",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 2
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "79482821",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-09517046",
+    "slug": "friheten-spr-09517046",
+    "name_zh": "轉角收納沙發床",
+    "name_original": "FRIHETEN",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "sofa",
+    "style_tags": [
+      "北歐",
+      "現代簡約"
+    ],
+    "width_mm": 2300,
+    "depth_mm": 1510,
+    "height_mm": 860,
+    "price": 19900,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/sofas/sofa-beds/friheten-spr-09517046",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 3
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "09517046",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-80365717",
+    "slug": "lisabo-art-80365717",
+    "name_zh": "梣木餐桌",
+    "name_original": "LISABO",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "table",
+    "style_tags": [
+      "北歐",
+      "日式無印",
+      "侘寂"
+    ],
+    "width_mm": 1400,
+    "depth_mm": 780,
+    "height_mm": 740,
+    "price": 5990,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/dining-tables/tables/lisabo-art-80365717",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "topThicknessMm": 30
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "80365717",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-80457236",
+    "slug": "lisabo-art-80457236",
+    "name_zh": "梣木餐椅",
+    "name_original": "LISABO",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "chair",
+    "style_tags": [
+      "日式無印",
+      "侘寂"
+    ],
+    "width_mm": 440,
+    "depth_mm": 510,
+    "height_mm": 800,
+    "price": 2499,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/dining-seating/non-upholstered-chairs/lisabo-art-80457236",
+    "model": {
+      "kind": "parametric",
+      "primitive": "chair",
+      "params": {
+        "seatHeightMm": 450
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "80457236",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-09223322",
+    "slug": "micke-spr-09223322",
+    "name_zh": "白色書桌",
+    "name_original": "MICKE",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "desk",
+    "style_tags": [
+      "北歐",
+      "奶油風"
+    ],
+    "width_mm": 1050,
+    "depth_mm": 500,
+    "height_mm": 750,
+    "price": 2499,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/home-workspace/home-desks/micke-spr-09223322",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "topThicknessMm": 25
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "09223322",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-59628018",
+    "slug": "alex-spr-59628018",
+    "name_zh": "五抽屜櫃",
+    "name_original": "ALEX",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "cabinet",
+    "style_tags": [
+      "北歐",
+      "現代簡約"
+    ],
+    "width_mm": 360,
+    "depth_mm": 580,
+    "height_mm": 700,
+    "price": 2999,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/home-workspace/storage-for-home-office/alex-spr-59628018",
+    "model": {
+      "kind": "parametric",
+      "primitive": "box",
+      "params": {
+        "drawers": 5
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "59628018",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-00248379",
+    "slug": "besta-art-00248379",
+    "name_zh": "橡木紋櫃框",
+    "name_original": "BESTÅ",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "shelf",
+    "style_tags": [
+      "北歐",
+      "日式無印"
+    ],
+    "width_mm": 600,
+    "depth_mm": 400,
+    "height_mm": 640,
+    "price": 1500,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/cabinets/system-cabinets/besta-art-00248379",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shelf",
+      "params": {
+        "levels": 1
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "00248379",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-50349856",
+    "slug": "nordli-art-50349856",
+    "name_zh": "收納單人床框",
+    "name_original": "NORDLI",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "bed",
+    "style_tags": [
+      "北歐",
+      "奶油風"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 2020,
+    "height_mm": 300,
+    "price": 11900,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/beds/bed-frames/nordli-art-50349856",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bed",
+      "params": {
+        "headboard": false
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "50349856",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-09582485",
+    "slug": "ivar-spr-09582485",
+    "name_zh": "松木層架組",
+    "name_original": "IVAR",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "shelf",
+    "style_tags": [
+      "工業風",
+      "日式無印",
+      "侘寂"
+    ],
+    "width_mm": 890,
+    "depth_mm": 300,
+    "height_mm": 1790,
+    "price": 2690,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/cabinets/system-cabinets/ivar-spr-09582485",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shelf",
+      "params": {
+        "levels": 5
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "09582485",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-30359827",
+    "slug": "strandmon-art-30359827",
+    "name_zh": "高背扶手椅",
+    "name_original": "STRANDMON",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "chair",
+    "style_tags": [
+      "北歐",
+      "工業風"
+    ],
+    "width_mm": 820,
+    "depth_mm": 960,
+    "height_mm": 1010,
+    "price": 8990,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/armchairs-footstool-and-sofa-tables/armchairs/strandmon-art-30359827",
+    "model": {
+      "kind": "parametric",
+      "primitive": "chair",
+      "params": {
+        "seatHeightMm": 450
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "30359827",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-20223919",
+    "slug": "soderhamn-art-20223919",
+    "name_zh": "三人座沙發框架",
+    "name_original": "SÖDERHAMN",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "sofa",
+    "style_tags": [
+      "現代簡約",
+      "奶油風"
+    ],
+    "width_mm": 1860,
+    "depth_mm": 990,
+    "height_mm": 830,
+    "price": 10900,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/sofas/sofas/soderhamn-art-20223919",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 3
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "20223919",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-20586788",
+    "slug": "raskog-art-20586788",
+    "name_zh": "三層推車",
+    "name_original": "RÅSKOG",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "shelf",
+    "style_tags": [
+      "工業風",
+      "奶油風"
+    ],
+    "width_mm": 350,
+    "depth_mm": 450,
+    "height_mm": 770,
+    "price": 1199,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/freestanding-kitchens-and-kitchen-furniture/kitchen-furniture/raskog-art-20586788",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shelf",
+      "params": {
+        "levels": 2
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "20586788",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-80216548",
+    "slug": "hektar-art-80216548",
+    "name_zh": "深灰色落地燈",
+    "name_original": "HEKTAR",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "lamp",
+    "style_tags": [
+      "工業風",
+      "現代簡約"
+    ],
+    "width_mm": 500,
+    "depth_mm": 500,
+    "height_mm": 1810,
+    "price": 2499,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/luminaires/floor-lamps/hektar-art-80216548",
+    "model": {
+      "kind": "parametric",
+      "primitive": "lamp",
+      "params": {
+        "baseDiameterMm": 300
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "80216548",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-10354642",
+    "slug": "malm-art-10354642",
+    "name_zh": "雙抽床頭櫃",
+    "name_original": "MALM",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "cabinet",
+    "style_tags": [
+      "北歐",
+      "日式無印"
+    ],
+    "width_mm": 400,
+    "depth_mm": 480,
+    "height_mm": 550,
+    "price": 1799,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/chests-and-other-furniture/bedside-tables/malm-art-10354642",
+    "model": {
+      "kind": "parametric",
+      "primitive": "box",
+      "params": {
+        "drawers": 2
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "10354642",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  },
+  {
+    "id": "ikea-40354278",
+    "slug": "micke-art-40354278",
+    "name_zh": "加寬書桌",
+    "name_original": "MICKE",
+    "brand": "IKEA",
+    "retailer": "IKEA Taiwan",
+    "category": "desk",
+    "style_tags": [
+      "北歐",
+      "現代簡約"
+    ],
+    "width_mm": 1420,
+    "depth_mm": 500,
+    "height_mm": 750,
+    "price": 3499,
+    "currency": "TWD",
+    "product_url": "https://www.ikea.com.tw/zh/products/home-workspace/home-desks/micke-art-40354278",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "topThicknessMm": 25
+      }
+    },
+    "source": "ikea-tw",
+    "external_id": "40354278",
+    "dims_verified": false,
+    "price_verified": false,
+    "updated_at": "2026-12-17T00:00:00+08:00"
+  }
+]

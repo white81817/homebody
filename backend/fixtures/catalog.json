@@ -1,0 +1,2785 @@
+[
+  {
+    "id": "sofa-2",
+    "slug": "01-sofa-2",
+    "name_zh": "雲朵雙人沙發",
+    "name_original": "雙人沙發",
+    "category": "sofa",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風"
+    ],
+    "width_mm": 1700,
+    "depth_mm": 950,
+    "height_mm": 780,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 2
+      }
+    },
+    "source": "homebody",
+    "external_id": "sofa-2",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "sofa-3",
+    "slug": "02-sofa-3",
+    "name_zh": "低背模組三人沙發",
+    "name_original": "三人沙發",
+    "category": "sofa",
+    "room_group": "客廳",
+    "style_tags": [
+      "侘寂風",
+      "現代簡約"
+    ],
+    "width_mm": 2200,
+    "depth_mm": 950,
+    "height_mm": 720,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 3
+      }
+    },
+    "source": "homebody",
+    "external_id": "sofa-3",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "sofa-l",
+    "slug": "03-sofa-l",
+    "name_zh": "貓抓布 L 型沙發",
+    "name_original": "L 型沙發",
+    "category": "sofa",
+    "room_group": "客廳",
+    "style_tags": [
+      "現代簡約",
+      "北歐無印"
+    ],
+    "width_mm": 2800,
+    "depth_mm": 1700,
+    "height_mm": 800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sectional"
+    },
+    "source": "homebody",
+    "external_id": "sofa-l",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "lounge-chair",
+    "slug": "04-lounge-chair",
+    "name_zh": "羊羔絨休閒單椅",
+    "name_original": "單人沙發 單椅",
+    "category": "lounge",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "侘寂風"
+    ],
+    "width_mm": 800,
+    "depth_mm": 800,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "armchair"
+    },
+    "source": "homebody",
+    "external_id": "lounge-chair",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "coffee-table",
+    "slug": "05-coffee-table",
+    "name_zh": "雲朵圓角茶几",
+    "name_original": "茶几",
+    "category": "coffee",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "侘寂風"
+    ],
+    "width_mm": 1000,
+    "depth_mm": 600,
+    "height_mm": 380,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "coffee"
+    },
+    "source": "homebody",
+    "external_id": "coffee-table",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "tv-console",
+    "slug": "06-tv-console",
+    "name_zh": "懸浮電視櫃",
+    "name_original": "電視櫃",
+    "category": "tv",
+    "room_group": "客廳",
+    "style_tags": [
+      "現代簡約",
+      "奶油風"
+    ],
+    "width_mm": 2000,
+    "depth_mm": 380,
+    "height_mm": 350,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "tv",
+      "params": {
+        "lift": 250
+      }
+    },
+    "source": "homebody",
+    "external_id": "tv-console",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "dining-4",
+    "slug": "07-dining-4",
+    "name_zh": "圓角原木四人餐桌",
+    "name_original": "四人餐桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "北歐無印",
+      "奶油風"
+    ],
+    "width_mm": 1300,
+    "depth_mm": 800,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "top": "wood"
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-4",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "dining-6",
+    "slug": "08-dining-6",
+    "name_zh": "岩板六人餐桌",
+    "name_original": "六人餐桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "現代簡約",
+      "侘寂風"
+    ],
+    "width_mm": 1800,
+    "depth_mm": 900,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "top": "stone"
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-6",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "dining-chair",
+    "slug": "09-dining-chair",
+    "name_zh": "弧背軟包餐椅",
+    "name_original": "餐椅",
+    "category": "chair",
+    "room_group": "餐廳",
+    "style_tags": [
+      "奶油風",
+      "北歐無印"
+    ],
+    "width_mm": 500,
+    "depth_mm": 550,
+    "height_mm": 800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "chair"
+    },
+    "source": "homebody",
+    "external_id": "dining-chair",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "sideboard",
+    "slug": "10-sideboard",
+    "name_zh": "餐邊電器櫃",
+    "name_original": "餐邊櫃 電器櫃 備餐櫃",
+    "category": "sideboard",
+    "room_group": "餐廳",
+    "style_tags": [
+      "現代簡約",
+      "奶油風"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 450,
+    "height_mm": 2100,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "pantry"
+    },
+    "source": "homebody",
+    "external_id": "sideboard",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "bed-single",
+    "slug": "11-bed-single",
+    "name_zh": "原木低床架單人床",
+    "name_original": "單人床",
+    "category": "bed",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印",
+      "侘寂風"
+    ],
+    "width_mm": 970,
+    "depth_mm": 2000,
+    "height_mm": 800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bed",
+      "params": {
+        "pillows": 1
+      }
+    },
+    "source": "homebody",
+    "external_id": "bed-single",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "bed-double",
+    "slug": "12-bed-double",
+    "name_zh": "軟包低床架標準雙人床",
+    "name_original": "標準雙人床",
+    "category": "bed",
+    "room_group": "臥室",
+    "style_tags": [
+      "奶油風",
+      "現代簡約"
+    ],
+    "width_mm": 1580,
+    "depth_mm": 2000,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bed",
+      "params": {
+        "pillows": 2
+      }
+    },
+    "source": "homebody",
+    "external_id": "bed-double",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "bed-queen",
+    "slug": "13-bed-queen",
+    "name_zh": "軟包低床架加大雙人床",
+    "name_original": "加大雙人床",
+    "category": "bed",
+    "room_group": "臥室",
+    "style_tags": [
+      "奶油風",
+      "現代簡約"
+    ],
+    "width_mm": 1880,
+    "depth_mm": 2000,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bed",
+      "params": {
+        "pillows": 2
+      }
+    },
+    "source": "homebody",
+    "external_id": "bed-queen",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "nightstand",
+    "slug": "14-nightstand",
+    "name_zh": "懸浮床頭櫃",
+    "name_original": "床頭櫃",
+    "category": "cabinet",
+    "room_group": "臥室",
+    "style_tags": [
+      "現代簡約",
+      "奶油風"
+    ],
+    "width_mm": 450,
+    "depth_mm": 380,
+    "height_mm": 250,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "drawers",
+      "params": {
+        "lift": 250
+      }
+    },
+    "source": "homebody",
+    "external_id": "nightstand",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "wardrobe",
+    "slug": "15-wardrobe",
+    "name_zh": "頂天系統衣櫃",
+    "name_original": "衣櫃 衣櫥",
+    "category": "wardrobe",
+    "room_group": "臥室",
+    "style_tags": [
+      "現代簡約",
+      "北歐無印"
+    ],
+    "width_mm": 1800,
+    "depth_mm": 600,
+    "height_mm": 2400,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe"
+    },
+    "source": "homebody",
+    "external_id": "wardrobe",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "vanity-desk",
+    "slug": "16-vanity-desk",
+    "name_zh": "圓鏡梳妝書桌",
+    "name_original": "梳妝台 化妝桌",
+    "category": "vanity",
+    "room_group": "臥室",
+    "style_tags": [
+      "奶油風",
+      "北歐無印"
+    ],
+    "width_mm": 1000,
+    "depth_mm": 450,
+    "height_mm": 1300,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "vanity"
+    },
+    "source": "homebody",
+    "external_id": "vanity-desk",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "desk",
+    "slug": "17-desk",
+    "name_zh": "電動升降書桌",
+    "name_original": "書桌 辦公桌",
+    "category": "desk",
+    "room_group": "書房",
+    "style_tags": [
+      "現代簡約",
+      "北歐無印"
+    ],
+    "width_mm": 1400,
+    "depth_mm": 700,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk"
+    },
+    "source": "homebody",
+    "external_id": "desk",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "office-chair",
+    "slug": "18-office-chair",
+    "name_zh": "人體工學椅",
+    "name_original": "辦公椅 電腦椅",
+    "category": "office",
+    "room_group": "書房",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 650,
+    "depth_mm": 650,
+    "height_mm": 1150,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "office"
+    },
+    "source": "homebody",
+    "external_id": "office-chair",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "bookcase",
+    "slug": "19-bookcase",
+    "name_zh": "洞洞板開放層架",
+    "name_original": "書櫃 層架 收納牆",
+    "category": "shelf",
+    "room_group": "書房",
+    "style_tags": [
+      "北歐無印",
+      "現代簡約"
+    ],
+    "width_mm": 800,
+    "depth_mm": 350,
+    "height_mm": 1800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shelf"
+    },
+    "source": "homebody",
+    "external_id": "bookcase",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "kitchen-counter",
+    "slug": "20-kitchen-counter",
+    "name_zh": "岩板一字型流理台",
+    "name_original": "流理台 廚具",
+    "category": "counter",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 2400,
+    "depth_mm": 600,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "counter"
+    },
+    "source": "homebody",
+    "external_id": "kitchen-counter",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "island",
+    "slug": "21-island",
+    "name_zh": "岩板中島吧台",
+    "name_original": "中島 吧台",
+    "category": "island",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約",
+      "侘寂風"
+    ],
+    "width_mm": 1600,
+    "depth_mm": 900,
+    "height_mm": 900,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "island"
+    },
+    "source": "homebody",
+    "external_id": "island",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "bar-stool",
+    "slug": "22-bar-stool",
+    "name_zh": "吧台高腳椅",
+    "name_original": "高腳椅 吧台椅",
+    "category": "stool",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約",
+      "北歐無印"
+    ],
+    "width_mm": 420,
+    "depth_mm": 450,
+    "height_mm": 900,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "stool"
+    },
+    "source": "homebody",
+    "external_id": "bar-stool",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "fridge",
+    "slug": "23-fridge",
+    "name_zh": "對開冰箱",
+    "name_original": "冰箱",
+    "category": "fridge",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 900,
+    "depth_mm": 750,
+    "height_mm": 1800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "fridge"
+    },
+    "source": "homebody",
+    "external_id": "fridge",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "washer",
+    "slug": "24-washer",
+    "name_zh": "洗脫烘滾筒洗衣機",
+    "name_original": "洗衣機 烘衣機",
+    "category": "washer",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 600,
+    "depth_mm": 650,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "washer"
+    },
+    "source": "homebody",
+    "external_id": "washer",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "toilet",
+    "slug": "25-toilet",
+    "name_zh": "免治馬桶",
+    "name_original": "馬桶",
+    "category": "toilet",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 400,
+    "depth_mm": 700,
+    "height_mm": 760,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "toilet"
+    },
+    "source": "homebody",
+    "external_id": "toilet",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "basin",
+    "slug": "26-basin",
+    "name_zh": "懸浮浴櫃鏡櫃組",
+    "name_original": "洗手台 浴櫃 鏡櫃",
+    "category": "basin",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約",
+      "奶油風"
+    ],
+    "width_mm": 800,
+    "depth_mm": 480,
+    "height_mm": 1550,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "basin",
+      "params": {
+        "lift": 350
+      }
+    },
+    "source": "homebody",
+    "external_id": "basin",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "shower",
+    "slug": "27-shower",
+    "name_zh": "乾濕分離淋浴間",
+    "name_original": "淋浴間",
+    "category": "shower",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 900,
+    "depth_mm": 900,
+    "height_mm": 2000,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shower"
+    },
+    "source": "homebody",
+    "external_id": "shower",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "bathtub",
+    "slug": "28-bathtub",
+    "name_zh": "獨立浴缸",
+    "name_original": "浴缸",
+    "category": "bathtub",
+    "room_group": "衛浴",
+    "style_tags": [
+      "奶油風",
+      "侘寂風"
+    ],
+    "width_mm": 1500,
+    "depth_mm": 750,
+    "height_mm": 580,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bathtub"
+    },
+    "source": "homebody",
+    "external_id": "bathtub",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "shoe-cabinet",
+    "slug": "29-shoe-cabinet",
+    "name_zh": "懸浮鞋櫃（含穿鞋椅）",
+    "name_original": "鞋櫃 玄關櫃 落塵區",
+    "category": "shoe",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "現代簡約",
+      "北歐無印"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 380,
+    "height_mm": 1900,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shoe",
+      "params": {
+        "lift": 200
+      }
+    },
+    "source": "homebody",
+    "external_id": "shoe-cabinet",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "storage",
+    "slug": "30-storage",
+    "name_zh": "頂天收納高櫃",
+    "name_original": "收納櫃 儲物櫃",
+    "category": "cabinet",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "現代簡約",
+      "北歐無印"
+    ],
+    "width_mm": 900,
+    "depth_mm": 450,
+    "height_mm": 2400,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "cabinet"
+    },
+    "source": "homebody",
+    "external_id": "storage",
+    "updated_at": "2026-12-18T12:00:00+08:00"
+  },
+  {
+    "id": "sofa-4",
+    "slug": "31-sofa-4",
+    "name_zh": "亞麻四人直排沙發",
+    "name_original": "四人沙發",
+    "category": "sofa",
+    "room_group": "客廳",
+    "style_tags": [
+      "北歐無印",
+      "侘寂風"
+    ],
+    "width_mm": 2880,
+    "depth_mm": 980,
+    "height_mm": 820,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 4
+      }
+    },
+    "source": "homebody",
+    "external_id": "sofa-4",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "sofa-left",
+    "slug": "32-sofa-left",
+    "name_zh": "左貴妃 L 型沙發",
+    "name_original": "左貴妃椅沙發",
+    "category": "sofa",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "現代簡約"
+    ],
+    "width_mm": 2900,
+    "depth_mm": 1750,
+    "height_mm": 810,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sectional",
+      "params": {
+        "chaise": "left"
+      }
+    },
+    "source": "homebody",
+    "external_id": "sofa-left",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "sofa-arc",
+    "slug": "33-sofa-arc",
+    "name_zh": "奶油風弧形沙發",
+    "name_original": "弧形沙發",
+    "category": "sofa",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "侘寂風"
+    ],
+    "width_mm": 2480,
+    "depth_mm": 1100,
+    "height_mm": 760,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "shape": "curved"
+      }
+    },
+    "source": "homebody",
+    "external_id": "sofa-arc",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "sofa-module",
+    "slug": "34-sofa-module",
+    "name_zh": "無扶手單座模組沙發",
+    "name_original": "模組沙發",
+    "category": "sofa",
+    "room_group": "客廳",
+    "style_tags": [
+      "北歐無印",
+      "現代簡約"
+    ],
+    "width_mm": 920,
+    "depth_mm": 960,
+    "height_mm": 720,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sofa",
+      "params": {
+        "seats": 1
+      }
+    },
+    "source": "homebody",
+    "external_id": "sofa-module",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "beanbag",
+    "slug": "35-beanbag",
+    "name_zh": "水滴懶骨頭",
+    "name_original": "懶人椅",
+    "category": "lounge",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "北歐無印"
+    ],
+    "width_mm": 850,
+    "depth_mm": 900,
+    "height_mm": 760,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "beanbag"
+    },
+    "source": "homebody",
+    "external_id": "beanbag",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "ottoman",
+    "slug": "36-ottoman",
+    "name_zh": "圓形軟包腳凳",
+    "name_original": "沙發腳凳",
+    "category": "bench",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "侘寂風"
+    ],
+    "width_mm": 550,
+    "depth_mm": 550,
+    "height_mm": 400,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bench",
+      "params": {
+        "round": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "ottoman",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "coffee-round",
+    "slug": "37-coffee-round",
+    "name_zh": "圓形橡木茶几",
+    "name_original": "圓茶几",
+    "category": "coffee",
+    "room_group": "客廳",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 800,
+    "depth_mm": 800,
+    "height_mm": 380,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "coffee",
+      "params": {
+        "shape": "round"
+      }
+    },
+    "source": "homebody",
+    "external_id": "coffee-round",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "coffee-long",
+    "slug": "38-coffee-long",
+    "name_zh": "長方形雙層茶几",
+    "name_original": "長茶几",
+    "category": "coffee",
+    "room_group": "客廳",
+    "style_tags": [
+      "北歐無印",
+      "現代簡約"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 550,
+    "height_mm": 400,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "coffee",
+      "params": {
+        "shape": "rect"
+      }
+    },
+    "source": "homebody",
+    "external_id": "coffee-long",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "coffee-nest",
+    "slug": "39-coffee-nest",
+    "name_zh": "岩板子母茶几",
+    "name_original": "組合茶几",
+    "category": "coffee",
+    "room_group": "客廳",
+    "style_tags": [
+      "現代簡約",
+      "侘寂風"
+    ],
+    "width_mm": 1120,
+    "depth_mm": 720,
+    "height_mm": 440,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "coffee",
+      "params": {
+        "shape": "nest"
+      }
+    },
+    "source": "homebody",
+    "external_id": "coffee-nest",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "side-table",
+    "slug": "40-side-table",
+    "name_zh": "圓盤沙發邊几",
+    "name_original": "小邊桌",
+    "category": "coffee",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "侘寂風"
+    ],
+    "width_mm": 450,
+    "depth_mm": 450,
+    "height_mm": 530,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "coffee",
+      "params": {
+        "shape": "round"
+      }
+    },
+    "source": "homebody",
+    "external_id": "side-table",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "tv-low",
+    "slug": "41-tv-low",
+    "name_zh": "落地長型電視櫃",
+    "name_original": "矮電視櫃",
+    "category": "tv",
+    "room_group": "客廳",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1800,
+    "depth_mm": 420,
+    "height_mm": 450,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "tv",
+      "params": {
+        "floor": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "tv-low",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "screen-55",
+    "slug": "42-screen-55",
+    "name_zh": "壁掛電視 55 吋",
+    "name_original": "液晶電視",
+    "category": "tv_screen",
+    "room_group": "客廳",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1230,
+    "depth_mm": 65,
+    "height_mm": 710,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "tv_screen",
+      "params": {
+        "lift": 800
+      }
+    },
+    "source": "homebody",
+    "external_id": "screen-55",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "screen-65",
+    "slug": "43-screen-65",
+    "name_zh": "壁掛電視 65 吋",
+    "name_original": "液晶電視",
+    "category": "tv_screen",
+    "room_group": "客廳",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1450,
+    "depth_mm": 65,
+    "height_mm": 835,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "tv_screen",
+      "params": {
+        "lift": 800
+      }
+    },
+    "source": "homebody",
+    "external_id": "screen-65",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "screen-75",
+    "slug": "44-screen-75",
+    "name_zh": "壁掛電視 75 吋",
+    "name_original": "液晶電視",
+    "category": "tv_screen",
+    "room_group": "客廳",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1670,
+    "depth_mm": 65,
+    "height_mm": 960,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "tv_screen",
+      "params": {
+        "lift": 800
+      }
+    },
+    "source": "homebody",
+    "external_id": "screen-75",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "display",
+    "slug": "45-display",
+    "name_zh": "玻璃門高身展示櫃",
+    "name_original": "展示架",
+    "category": "bookshelf",
+    "room_group": "客廳",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 900,
+    "depth_mm": 400,
+    "height_mm": 1980,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bookshelf",
+      "params": {
+        "glass": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "display",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "rug-medium",
+    "slug": "46-rug-medium",
+    "name_zh": "細織客廳地毯（中）",
+    "name_original": "中型地毯",
+    "category": "rug",
+    "room_group": "客廳",
+    "style_tags": [
+      "北歐無印",
+      "奶油風"
+    ],
+    "width_mm": 2300,
+    "depth_mm": 1600,
+    "height_mm": 12,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "rug"
+    },
+    "source": "homebody",
+    "external_id": "rug-medium",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "rug-large",
+    "slug": "47-rug-large",
+    "name_zh": "厚織客廳地毯（大）",
+    "name_original": "大型地毯",
+    "category": "rug",
+    "room_group": "客廳",
+    "style_tags": [
+      "侘寂風",
+      "奶油風"
+    ],
+    "width_mm": 3000,
+    "depth_mm": 2000,
+    "height_mm": 16,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "rug"
+    },
+    "source": "homebody",
+    "external_id": "rug-large",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "floor-light",
+    "slug": "48-floor-light",
+    "name_zh": "亞麻燈罩立燈",
+    "name_original": "落地燈",
+    "category": "lamp",
+    "room_group": "客廳",
+    "style_tags": [
+      "奶油風",
+      "北歐無印"
+    ],
+    "width_mm": 420,
+    "depth_mm": 420,
+    "height_mm": 1580,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "lamp"
+    },
+    "source": "homebody",
+    "external_id": "floor-light",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "fig-tree",
+    "slug": "49-fig-tree",
+    "name_zh": "大型室內植栽・琴葉榕",
+    "name_original": "盆栽",
+    "category": "plant",
+    "room_group": "客廳",
+    "style_tags": [
+      "北歐無印",
+      "侘寂風"
+    ],
+    "width_mm": 850,
+    "depth_mm": 850,
+    "height_mm": 1750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "plant"
+    },
+    "source": "homebody",
+    "external_id": "fig-tree",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-2",
+    "slug": "50-dining-2",
+    "name_zh": "兩人小餐桌",
+    "name_original": "雙人餐桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 800,
+    "depth_mm": 700,
+    "height_mm": 740,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "top": "wood"
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-2",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-square",
+    "slug": "51-dining-square",
+    "name_zh": "四人方形餐桌",
+    "name_original": "四人方桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "侘寂風"
+    ],
+    "width_mm": 950,
+    "depth_mm": 950,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table"
+    },
+    "source": "homebody",
+    "external_id": "dining-square",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-round",
+    "slug": "52-dining-round",
+    "name_zh": "四人圓形餐桌",
+    "name_original": "四人圓桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "奶油風"
+    ],
+    "width_mm": 1100,
+    "depth_mm": 1100,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "shape": "round"
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-round",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-8",
+    "slug": "53-dining-8",
+    "name_zh": "八人實木長餐桌",
+    "name_original": "八人餐桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "北歐無印",
+      "侘寂風"
+    ],
+    "width_mm": 2200,
+    "depth_mm": 950,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table"
+    },
+    "source": "homebody",
+    "external_id": "dining-8",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-extend",
+    "slug": "54-dining-extend",
+    "name_zh": "伸縮餐桌（展開）",
+    "name_original": "延伸餐桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "北歐無印",
+      "現代簡約"
+    ],
+    "width_mm": 1900,
+    "depth_mm": 850,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "extend": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-extend",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-island",
+    "slug": "55-dining-island",
+    "name_zh": "中島延伸餐桌",
+    "name_original": "中島餐桌",
+    "category": "table",
+    "room_group": "餐廳",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1500,
+    "depth_mm": 800,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "table",
+      "params": {
+        "top": "stone"
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-island",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "oak-chair",
+    "slug": "56-oak-chair",
+    "name_zh": "實木餐椅",
+    "name_original": "木質餐椅",
+    "category": "chair",
+    "room_group": "餐廳",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 460,
+    "depth_mm": 510,
+    "height_mm": 810,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "chair",
+      "params": {
+        "wood": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "oak-chair",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-bench",
+    "slug": "57-dining-bench",
+    "name_zh": "實木餐桌長凳",
+    "name_original": "餐凳",
+    "category": "bench",
+    "room_group": "餐廳",
+    "style_tags": [
+      "北歐無印",
+      "侘寂風"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 380,
+    "height_mm": 440,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bench",
+      "params": {
+        "wood": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-bench",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "wine-bar",
+    "slug": "58-wine-bar",
+    "name_zh": "玻璃門酒櫃",
+    "name_original": "餐廳酒櫃",
+    "category": "sideboard",
+    "room_group": "餐廳",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 800,
+    "depth_mm": 420,
+    "height_mm": 1650,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bookshelf",
+      "params": {
+        "glass": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "wine-bar",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dining-light",
+    "slug": "59-dining-light",
+    "name_zh": "圓錐餐廳吊燈",
+    "name_original": "餐桌吊燈",
+    "category": "pendant",
+    "room_group": "餐廳",
+    "style_tags": [
+      "奶油風",
+      "現代簡約"
+    ],
+    "width_mm": 480,
+    "depth_mm": 480,
+    "height_mm": 1150,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "pendant",
+      "params": {
+        "lift": 1550
+      }
+    },
+    "source": "homebody",
+    "external_id": "dining-light",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "bed-king",
+    "slug": "60-bed-king",
+    "name_zh": "特大雙人床（6 × 7 尺）",
+    "name_original": "特大雙人床 King",
+    "category": "bed",
+    "room_group": "臥室",
+    "style_tags": [
+      "奶油風",
+      "現代簡約"
+    ],
+    "width_mm": 1820,
+    "depth_mm": 2120,
+    "height_mm": 960,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bed",
+      "params": {
+        "pillows": 2
+      }
+    },
+    "source": "homebody",
+    "external_id": "bed-king",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "bunk-bed",
+    "slug": "61-bunk-bed",
+    "name_zh": "兒童上下舖",
+    "name_original": "雙層兒童床",
+    "category": "bed",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1060,
+    "depth_mm": 2020,
+    "height_mm": 1750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bunk"
+    },
+    "source": "homebody",
+    "external_id": "bunk-bed",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "baby-crib",
+    "slug": "62-baby-crib",
+    "name_zh": "原木圍欄嬰兒床",
+    "name_original": "嬰兒床",
+    "category": "bed",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印",
+      "奶油風"
+    ],
+    "width_mm": 1280,
+    "depth_mm": 720,
+    "height_mm": 950,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "crib"
+    },
+    "source": "homebody",
+    "external_id": "baby-crib",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "window-seat",
+    "slug": "63-window-seat",
+    "name_zh": "窗邊收納臥榻",
+    "name_original": "窗台臥榻",
+    "category": "bench",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印",
+      "奶油風"
+    ],
+    "width_mm": 1800,
+    "depth_mm": 650,
+    "height_mm": 450,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bench",
+      "params": {
+        "storage": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "window-seat",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "nightstand-low",
+    "slug": "64-nightstand-low",
+    "name_zh": "落地雙抽床頭櫃",
+    "name_original": "床邊櫃",
+    "category": "cabinet",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 500,
+    "depth_mm": 400,
+    "height_mm": 520,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "drawers"
+    },
+    "source": "homebody",
+    "external_id": "nightstand-low",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "wardrobe-2",
+    "slug": "65-wardrobe-2",
+    "name_zh": "二門衣櫃",
+    "name_original": "平開門衣櫥",
+    "category": "wardrobe",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 960,
+    "depth_mm": 600,
+    "height_mm": 2100,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "doors": 2
+      }
+    },
+    "source": "homebody",
+    "external_id": "wardrobe-2",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "wardrobe-3",
+    "slug": "66-wardrobe-3",
+    "name_zh": "三門衣櫃",
+    "name_original": "平開門衣櫥",
+    "category": "wardrobe",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1440,
+    "depth_mm": 600,
+    "height_mm": 2100,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "doors": 3
+      }
+    },
+    "source": "homebody",
+    "external_id": "wardrobe-3",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "wardrobe-4",
+    "slug": "67-wardrobe-4",
+    "name_zh": "四門衣櫃",
+    "name_original": "平開門衣櫥",
+    "category": "wardrobe",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1920,
+    "depth_mm": 600,
+    "height_mm": 2100,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "doors": 4
+      }
+    },
+    "source": "homebody",
+    "external_id": "wardrobe-4",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "wardrobe-slide",
+    "slug": "68-wardrobe-slide",
+    "name_zh": "推拉門系統衣櫃",
+    "name_original": "滑門衣櫃",
+    "category": "wardrobe",
+    "room_group": "臥室",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 2000,
+    "depth_mm": 650,
+    "height_mm": 2300,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "sliding": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "wardrobe-slide",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "wardrobe-open",
+    "slug": "69-wardrobe-open",
+    "name_zh": "開放式更衣間衣櫃",
+    "name_original": "開放吊衣櫃",
+    "category": "wardrobe",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1600,
+    "depth_mm": 550,
+    "height_mm": 2200,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "open": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "wardrobe-open",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "wardrobe-corner",
+    "slug": "70-wardrobe-corner",
+    "name_zh": "L 型轉角衣櫃",
+    "name_original": "轉角系統櫃",
+    "category": "wardrobe",
+    "room_group": "臥室",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1800,
+    "depth_mm": 1500,
+    "height_mm": 2300,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "wardrobe",
+      "params": {
+        "corner": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "wardrobe-corner",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dresser-six",
+    "slug": "71-dresser-six",
+    "name_zh": "橡木六斗櫃",
+    "name_original": "抽屜櫃",
+    "category": "dresser",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印",
+      "侘寂風"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 450,
+    "height_mm": 840,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "dresser"
+    },
+    "source": "homebody",
+    "external_id": "dresser-six",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "bed-bench",
+    "slug": "72-bed-bench",
+    "name_zh": "亞麻軟墊床尾凳",
+    "name_original": "床尾長凳",
+    "category": "bench",
+    "room_group": "臥室",
+    "style_tags": [
+      "奶油風",
+      "侘寂風"
+    ],
+    "width_mm": 1280,
+    "depth_mm": 430,
+    "height_mm": 440,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bench"
+    },
+    "source": "homebody",
+    "external_id": "bed-bench",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "full-mirror",
+    "slug": "73-full-mirror",
+    "name_zh": "橡木框全身落地鏡",
+    "name_original": "穿衣鏡",
+    "category": "mirror",
+    "room_group": "臥室",
+    "style_tags": [
+      "北歐無印",
+      "奶油風"
+    ],
+    "width_mm": 550,
+    "depth_mm": 60,
+    "height_mm": 1700,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "mirror"
+    },
+    "source": "homebody",
+    "external_id": "full-mirror",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "desk-120",
+    "slug": "74-desk-120",
+    "name_zh": "實木書桌 120 公分",
+    "name_original": "工作桌",
+    "category": "desk",
+    "room_group": "書房",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 600,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "fixed": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "desk-120",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "desk-140",
+    "slug": "75-desk-140",
+    "name_zh": "實木書桌 140 公分",
+    "name_original": "工作桌",
+    "category": "desk",
+    "room_group": "書房",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1400,
+    "depth_mm": 700,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "fixed": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "desk-140",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "desk-160",
+    "slug": "76-desk-160",
+    "name_zh": "實木書桌 160 公分",
+    "name_original": "工作桌",
+    "category": "desk",
+    "room_group": "書房",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1600,
+    "depth_mm": 700,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "fixed": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "desk-160",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "desk-220",
+    "slug": "77-desk-220",
+    "name_zh": "雙人長書桌 220 公分",
+    "name_original": "工作桌",
+    "category": "desk",
+    "room_group": "書房",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 2200,
+    "depth_mm": 700,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "fixed": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "desk-220",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "desk-corner",
+    "slug": "78-desk-corner",
+    "name_zh": "L 型轉角書桌",
+    "name_original": "轉角辦公桌",
+    "category": "desk",
+    "room_group": "書房",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1600,
+    "depth_mm": 1400,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "corner": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "desk-corner",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "study-chair",
+    "slug": "79-study-chair",
+    "name_zh": "實木書椅",
+    "name_original": "木質書桌椅",
+    "category": "chair",
+    "room_group": "書房",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 480,
+    "depth_mm": 520,
+    "height_mm": 830,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "chair",
+      "params": {
+        "wood": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "study-chair",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "study-shelf",
+    "slug": "80-study-shelf",
+    "name_zh": "落地開放書櫃",
+    "name_original": "高身書櫃",
+    "category": "bookshelf",
+    "room_group": "書房",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1000,
+    "depth_mm": 320,
+    "height_mm": 2100,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bookshelf"
+    },
+    "source": "homebody",
+    "external_id": "study-shelf",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "study-low",
+    "slug": "81-study-low",
+    "name_zh": "低矮收納櫃",
+    "name_original": "書房矮櫃",
+    "category": "cabinet",
+    "room_group": "書房",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1200,
+    "depth_mm": 400,
+    "height_mm": 750,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "cabinet"
+    },
+    "source": "homebody",
+    "external_id": "study-low",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "file-drawers",
+    "slug": "82-file-drawers",
+    "name_zh": "活動三抽櫃",
+    "name_original": "文件櫃",
+    "category": "dresser",
+    "room_group": "書房",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 410,
+    "depth_mm": 500,
+    "height_mm": 600,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "dresser",
+      "params": {
+        "mobile": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "file-drawers",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "digital-piano",
+    "slug": "83-digital-piano",
+    "name_zh": "直立式電鋼琴",
+    "name_original": "數位鋼琴",
+    "category": "piano",
+    "room_group": "書房",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1380,
+    "depth_mm": 430,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "piano"
+    },
+    "source": "homebody",
+    "external_id": "digital-piano",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "counter-short",
+    "slug": "84-counter-short",
+    "name_zh": "一字型流理台 180 公分",
+    "name_original": "小廚房廚具",
+    "category": "counter",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1800,
+    "depth_mm": 600,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "counter"
+    },
+    "source": "homebody",
+    "external_id": "counter-short",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "counter-corner",
+    "slug": "85-counter-corner",
+    "name_zh": "L 型轉角廚具",
+    "name_original": "轉角流理台",
+    "category": "counter",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 2600,
+    "depth_mm": 1800,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "counter",
+      "params": {
+        "corner": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "counter-corner",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "prep-island",
+    "slug": "86-prep-island",
+    "name_zh": "收納中島備餐台",
+    "name_original": "料理中島",
+    "category": "island",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 1300,
+    "depth_mm": 750,
+    "height_mm": 880,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "island",
+      "params": {
+        "prep": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "prep-island",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "fridge-mini",
+    "slug": "87-fridge-mini",
+    "name_zh": "單門小冰箱",
+    "name_original": "單門小冰箱",
+    "category": "fridge",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 480,
+    "depth_mm": 520,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "fridge",
+      "params": {
+        "doors": 1
+      }
+    },
+    "source": "homebody",
+    "external_id": "fridge-mini",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "fridge-double",
+    "slug": "88-fridge-double",
+    "name_zh": "上下雙門冰箱",
+    "name_original": "上下雙門冰箱",
+    "category": "fridge",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 680,
+    "depth_mm": 700,
+    "height_mm": 1720,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "fridge",
+      "params": {
+        "doors": 2
+      }
+    },
+    "source": "homebody",
+    "external_id": "fridge-double",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "fridge-four",
+    "slug": "89-fridge-four",
+    "name_zh": "四門冰箱",
+    "name_original": "四門冰箱",
+    "category": "fridge",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 830,
+    "depth_mm": 730,
+    "height_mm": 1820,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "fridge",
+      "params": {
+        "doors": 4
+      }
+    },
+    "source": "homebody",
+    "external_id": "fridge-four",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "fridge-freezer",
+    "slug": "90-fridge-freezer",
+    "name_zh": "直立式冷凍櫃",
+    "name_original": "直立式冷凍櫃",
+    "category": "fridge",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 600,
+    "depth_mm": 650,
+    "height_mm": 1650,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "fridge",
+      "params": {
+        "doors": 1
+      }
+    },
+    "source": "homebody",
+    "external_id": "fridge-freezer",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dishwasher",
+    "slug": "91-dishwasher",
+    "name_zh": "嵌入式洗碗機",
+    "name_original": "洗碗機",
+    "category": "appliance",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 600,
+    "depth_mm": 580,
+    "height_mm": 820,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "appliance"
+    },
+    "source": "homebody",
+    "external_id": "dishwasher",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "appliance-tower",
+    "slug": "92-appliance-tower",
+    "name_zh": "廚房電器高櫃",
+    "name_original": "電器櫃",
+    "category": "cabinet",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 800,
+    "depth_mm": 600,
+    "height_mm": 2200,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "pantry"
+    },
+    "source": "homebody",
+    "external_id": "appliance-tower",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "washer-top",
+    "slug": "93-washer-top",
+    "name_zh": "直立式洗衣機",
+    "name_original": "上掀式洗衣機",
+    "category": "washer",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 620,
+    "depth_mm": 660,
+    "height_mm": 1050,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "washer",
+      "params": {
+        "top_load": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "washer-top",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "dryer",
+    "slug": "94-dryer",
+    "name_zh": "滾筒烘衣機",
+    "name_original": "乾衣機",
+    "category": "washer",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 600,
+    "depth_mm": 640,
+    "height_mm": 850,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "washer"
+    },
+    "source": "homebody",
+    "external_id": "dryer",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "robot-dock",
+    "slug": "95-robot-dock",
+    "name_zh": "掃地機器人基座",
+    "name_original": "集塵充電座",
+    "category": "appliance",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 420,
+    "depth_mm": 480,
+    "height_mm": 520,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "appliance",
+      "params": {
+        "type": "robot"
+      }
+    },
+    "source": "homebody",
+    "external_id": "robot-dock",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "water-dispenser",
+    "slug": "96-water-dispenser",
+    "name_zh": "落地式飲水機",
+    "name_original": "冷熱飲水機",
+    "category": "appliance",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 320,
+    "depth_mm": 360,
+    "height_mm": 1120,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "appliance",
+      "params": {
+        "type": "water"
+      }
+    },
+    "source": "homebody",
+    "external_id": "water-dispenser",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "ac-wall",
+    "slug": "97-ac-wall",
+    "name_zh": "壁掛冷氣室內機",
+    "name_original": "分離式空調",
+    "category": "appliance",
+    "room_group": "廚房與家電",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 960,
+    "depth_mm": 235,
+    "height_mm": 305,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "appliance",
+      "params": {
+        "type": "ac",
+        "lift": 2150
+      }
+    },
+    "source": "homebody",
+    "external_id": "ac-wall",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "toilet-tank",
+    "slug": "98-toilet-tank",
+    "name_zh": "兩件式馬桶",
+    "name_original": "一般馬桶",
+    "category": "toilet",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 390,
+    "depth_mm": 710,
+    "height_mm": 780,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "toilet",
+      "params": {
+        "tank": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "toilet-tank",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "basin-double",
+    "slug": "99-basin-double",
+    "name_zh": "雙盆懸浮浴櫃",
+    "name_original": "雙人洗手台",
+    "category": "basin",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1500,
+    "depth_mm": 520,
+    "height_mm": 580,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sink_cabinet",
+      "params": {
+        "double": true,
+        "lift": 340
+      }
+    },
+    "source": "homebody",
+    "external_id": "basin-double",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "basin-floor",
+    "slug": "100-basin-floor",
+    "name_zh": "單盆落地浴櫃",
+    "name_original": "洗臉台",
+    "category": "basin",
+    "room_group": "衛浴",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 900,
+    "depth_mm": 500,
+    "height_mm": 920,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sink_cabinet"
+    },
+    "source": "homebody",
+    "external_id": "basin-floor",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "pedestal",
+    "slug": "101-pedestal",
+    "name_zh": "獨立柱式面盆",
+    "name_original": "獨立洗手台",
+    "category": "basin",
+    "room_group": "衛浴",
+    "style_tags": [
+      "奶油風"
+    ],
+    "width_mm": 580,
+    "depth_mm": 470,
+    "height_mm": 880,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sink_cabinet",
+      "params": {
+        "pedestal": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "pedestal",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "shower-linear",
+    "slug": "102-shower-linear",
+    "name_zh": "一字型乾濕分離淋浴間",
+    "name_original": "一字型淋浴拉門",
+    "category": "shower",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1500,
+    "depth_mm": 900,
+    "height_mm": 2000,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shower",
+      "params": {
+        "linear": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "shower-linear",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "tub-inset",
+    "slug": "103-tub-inset",
+    "name_zh": "嵌入式浴缸",
+    "name_original": "矩形浴缸",
+    "category": "bathtub",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1600,
+    "depth_mm": 800,
+    "height_mm": 560,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bathtub",
+      "params": {
+        "inset": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "tub-inset",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "towel-warmer",
+    "slug": "104-towel-warmer",
+    "name_zh": "壁掛毛巾加熱架",
+    "name_original": "電熱毛巾架",
+    "category": "towel_rack",
+    "room_group": "衛浴",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 550,
+    "depth_mm": 110,
+    "height_mm": 800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "towel_rack",
+      "params": {
+        "lift": 950
+      }
+    },
+    "source": "homebody",
+    "external_id": "towel-warmer",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "bath-tower",
+    "slug": "105-bath-tower",
+    "name_zh": "衛浴收納高櫃",
+    "name_original": "浴室側櫃",
+    "category": "cabinet",
+    "room_group": "衛浴",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 400,
+    "depth_mm": 360,
+    "height_mm": 1800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "cabinet"
+    },
+    "source": "homebody",
+    "external_id": "bath-tower",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "shoe-wide",
+    "slug": "106-shoe-wide",
+    "name_zh": "懸浮鞋櫃 180 公分",
+    "name_original": "鞋櫃",
+    "category": "shoe",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "奶油風"
+    ],
+    "width_mm": 1800,
+    "depth_mm": 380,
+    "height_mm": 950,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shoe",
+      "params": {
+        "lift": 220,
+        "low": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "shoe-wide",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "shoe-tall",
+    "slug": "107-shoe-tall",
+    "name_zh": "頂天鞋櫃附穿鞋椅與污衣區",
+    "name_original": "玄關衣帽櫃",
+    "category": "shoe",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "北歐無印",
+      "現代簡約"
+    ],
+    "width_mm": 2000,
+    "depth_mm": 450,
+    "height_mm": 2400,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "shoe"
+    },
+    "source": "homebody",
+    "external_id": "shoe-tall",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "entry-console",
+    "slug": "108-entry-console",
+    "name_zh": "玄關端景桌",
+    "name_original": "玄關桌",
+    "category": "console",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "侘寂風"
+    ],
+    "width_mm": 1000,
+    "depth_mm": 320,
+    "height_mm": 840,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "desk",
+      "params": {
+        "fixed": true
+      }
+    },
+    "source": "homebody",
+    "external_id": "entry-console",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "entry-mat",
+    "slug": "109-entry-mat",
+    "name_zh": "落塵區踏墊",
+    "name_original": "玄關地墊",
+    "category": "rug",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 900,
+    "depth_mm": 600,
+    "height_mm": 10,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "rug"
+    },
+    "source": "homebody",
+    "external_id": "entry-mat",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "entry-mirror",
+    "slug": "110-entry-mirror",
+    "name_zh": "壁掛全身鏡收納櫃",
+    "name_original": "穿衣鏡櫃",
+    "category": "mirror",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 600,
+    "depth_mm": 350,
+    "height_mm": 1900,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "mirror",
+      "params": {
+        "cabinet": true,
+        "lift": 150
+      }
+    },
+    "source": "homebody",
+    "external_id": "entry-mirror",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "storage-shelf",
+    "slug": "111-storage-shelf",
+    "name_zh": "多層層架收納櫃",
+    "name_original": "置物架",
+    "category": "bookshelf",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "北歐無印"
+    ],
+    "width_mm": 900,
+    "depth_mm": 450,
+    "height_mm": 1800,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "bookshelf"
+    },
+    "source": "homebody",
+    "external_id": "storage-shelf",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "laundry-sink",
+    "slug": "112-laundry-sink",
+    "name_zh": "陽台洗衣槽",
+    "name_original": "洗衣台",
+    "category": "sink_cabinet",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 650,
+    "depth_mm": 570,
+    "height_mm": 940,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "sink_cabinet"
+    },
+    "source": "homebody",
+    "external_id": "laundry-sink",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "cat-tree",
+    "slug": "113-cat-tree",
+    "name_zh": "多層貓跳台",
+    "name_original": "貓爬架",
+    "category": "cat_tree",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "北歐無印",
+      "奶油風"
+    ],
+    "width_mm": 650,
+    "depth_mm": 600,
+    "height_mm": 1550,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "cat_tree"
+    },
+    "source": "homebody",
+    "external_id": "cat-tree",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "pet-bed",
+    "slug": "114-pet-bed",
+    "name_zh": "圓角軟墊寵物窩",
+    "name_original": "貓窩 狗床",
+    "category": "pet_bed",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "奶油風"
+    ],
+    "width_mm": 760,
+    "depth_mm": 600,
+    "height_mm": 240,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "pet_bed"
+    },
+    "source": "homebody",
+    "external_id": "pet-bed",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  },
+  {
+    "id": "luggage",
+    "slug": "115-luggage",
+    "name_zh": "行李箱收納櫃",
+    "name_original": "大件行李櫃",
+    "category": "cabinet",
+    "room_group": "玄關與收納",
+    "style_tags": [
+      "現代簡約"
+    ],
+    "width_mm": 1100,
+    "depth_mm": 650,
+    "height_mm": 1200,
+    "currency": "TWD",
+    "model": {
+      "kind": "parametric",
+      "primitive": "cabinet"
+    },
+    "source": "homebody",
+    "external_id": "luggage",
+    "updated_at": "2026-12-19T12:00:00+08:00"
+  }
+]

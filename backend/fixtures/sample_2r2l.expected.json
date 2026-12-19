@@ -1,0 +1,725 @@
+{
+ "schema": "homebody.plan/1",
+ "id": "sample-2r2l",
+ "name": "範例 兩房兩廳",
+ "units": "mm",
+ "defaults": {
+  "wallHeight": 3000,
+  "ceilingHeight": 2800,
+  "doorHeight": 2100
+ },
+ "source": {
+  "imageId": "sample",
+  "widthPx": 1260,
+  "heightPx": 1200,
+  "transform": {
+   "mmPerPx": 10.0,
+   "originPx": {
+    "x": 150.0,
+    "y": 150.0
+   }
+  },
+  "scaleMethod": "dimension_text",
+  "scaleConfidence": 0.95
+ },
+ "walls": [
+  {
+   "id": "w1",
+   "a": {
+    "x": 0,
+    "y": 0
+   },
+   "b": {
+    "x": 3600,
+    "y": 0
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w2",
+   "a": {
+    "x": 0,
+    "y": 0
+   },
+   "b": {
+    "x": 0,
+    "y": 3600
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w3",
+   "a": {
+    "x": 3600,
+    "y": 0
+   },
+   "b": {
+    "x": 5400,
+    "y": 0
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w4",
+   "a": {
+    "x": 3600,
+    "y": 0
+   },
+   "b": {
+    "x": 3600,
+    "y": 3600
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w5",
+   "a": {
+    "x": 5400,
+    "y": 0
+   },
+   "b": {
+    "x": 9600,
+    "y": 0
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w6",
+   "a": {
+    "x": 5400,
+    "y": 0
+   },
+   "b": {
+    "x": 5400,
+    "y": 3600
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w7",
+   "a": {
+    "x": 9600,
+    "y": 0
+   },
+   "b": {
+    "x": 9600,
+    "y": 3600
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w8",
+   "a": {
+    "x": 0,
+    "y": 3600
+   },
+   "b": {
+    "x": 1800,
+    "y": 3600
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w9",
+   "a": {
+    "x": 0,
+    "y": 3600
+   },
+   "b": {
+    "x": 0,
+    "y": 5400
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w10",
+   "a": {
+    "x": 1800,
+    "y": 3600
+   },
+   "b": {
+    "x": 3600,
+    "y": 3600
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w11",
+   "a": {
+    "x": 1800,
+    "y": 3600
+   },
+   "b": {
+    "x": 1800,
+    "y": 5400
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w12",
+   "a": {
+    "x": 3600,
+    "y": 3600
+   },
+   "b": {
+    "x": 5400,
+    "y": 3600
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w13",
+   "a": {
+    "x": 5400,
+    "y": 3600
+   },
+   "b": {
+    "x": 7200,
+    "y": 3600
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w14",
+   "a": {
+    "x": 7200,
+    "y": 3600
+   },
+   "b": {
+    "x": 9600,
+    "y": 3600
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w15",
+   "a": {
+    "x": 7200,
+    "y": 3600
+   },
+   "b": {
+    "x": 7200,
+    "y": 7200
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w16",
+   "a": {
+    "x": 9600,
+    "y": 3600
+   },
+   "b": {
+    "x": 9600,
+    "y": 7200
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w17",
+   "a": {
+    "x": 0,
+    "y": 5400
+   },
+   "b": {
+    "x": 1800,
+    "y": 5400
+   },
+   "thickness": 120,
+   "kind": "partition"
+  },
+  {
+   "id": "w18",
+   "a": {
+    "x": 0,
+    "y": 5400
+   },
+   "b": {
+    "x": 0,
+    "y": 7200
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w19",
+   "a": {
+    "x": 0,
+    "y": 7200
+   },
+   "b": {
+    "x": 7200,
+    "y": 7200
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w20",
+   "a": {
+    "x": 0,
+    "y": 7200
+   },
+   "b": {
+    "x": 0,
+    "y": 8400
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w21",
+   "a": {
+    "x": 7200,
+    "y": 7200
+   },
+   "b": {
+    "x": 9600,
+    "y": 7200
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w22",
+   "a": {
+    "x": 9600,
+    "y": 7200
+   },
+   "b": {
+    "x": 9600,
+    "y": 8400
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  },
+  {
+   "id": "w23",
+   "a": {
+    "x": 0,
+    "y": 8400
+   },
+   "b": {
+    "x": 9600,
+    "y": 8400
+   },
+   "thickness": 200,
+   "kind": "exterior"
+  }
+ ],
+ "openings": [
+  {
+   "id": "o1",
+   "wallId": "w1",
+   "type": "window",
+   "offset": 1200,
+   "width": 1800,
+   "height": 1400,
+   "sill": 900,
+   "label": "W1",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o2",
+   "wallId": "w3",
+   "type": "window",
+   "offset": 600,
+   "width": 600,
+   "height": 1400,
+   "sill": 900,
+   "label": "W3",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o3",
+   "wallId": "w5",
+   "type": "window",
+   "offset": 1200,
+   "width": 1800,
+   "height": 1400,
+   "sill": 900,
+   "label": "W2",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o4",
+   "wallId": "w9",
+   "type": "door",
+   "offset": 300,
+   "width": 900,
+   "height": 2100,
+   "sill": 0,
+   "swing": {
+    "hinge": "a",
+    "side": "left"
+   },
+   "label": "D1",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o5",
+   "wallId": "w10",
+   "type": "door",
+   "offset": 600,
+   "width": 900,
+   "height": 2100,
+   "sill": 0,
+   "swing": {
+    "hinge": "b",
+    "side": "left"
+   },
+   "label": "D2",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o6",
+   "wallId": "w11",
+   "type": "opening",
+   "offset": 400,
+   "width": 1200,
+   "height": 2100,
+   "sill": 0,
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o7",
+   "wallId": "w12",
+   "type": "door",
+   "offset": 300,
+   "width": 800,
+   "height": 2100,
+   "sill": 0,
+   "swing": {
+    "hinge": "a",
+    "side": "left"
+   },
+   "label": "D3",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o8",
+   "wallId": "w13",
+   "type": "door",
+   "offset": 300,
+   "width": 900,
+   "height": 2100,
+   "sill": 0,
+   "swing": {
+    "hinge": "a",
+    "side": "left"
+   },
+   "label": "D4",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o9",
+   "wallId": "w15",
+   "type": "sliding_door",
+   "offset": 600,
+   "width": 1200,
+   "height": 2100,
+   "sill": 0,
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o10",
+   "wallId": "w19",
+   "type": "sliding_door",
+   "offset": 1800,
+   "width": 3600,
+   "height": 2100,
+   "sill": 0,
+   "label": "落地窗",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  },
+  {
+   "id": "o11",
+   "wallId": "w21",
+   "type": "window",
+   "offset": 600,
+   "width": 1200,
+   "height": 1400,
+   "sill": 900,
+   "label": "W4",
+   "assumed": [
+    "height",
+    "sill"
+   ]
+  }
+ ],
+ "rooms": [
+  {
+   "id": "r1",
+   "name": "主臥室",
+   "type": "master_bedroom",
+   "polygon": [
+    {
+     "x": 100,
+     "y": 100
+    },
+    {
+     "x": 3540,
+     "y": 100
+    },
+    {
+     "x": 3540,
+     "y": 3540
+    },
+    {
+     "x": 100,
+     "y": 3540
+    }
+   ],
+   "edges": [],
+   "labelAt": {
+    "x": 1800,
+    "y": 1700
+   },
+   "areaPing": 3.6
+  },
+  {
+   "id": "r2",
+   "name": "衛浴",
+   "type": "bathroom",
+   "polygon": [
+    {
+     "x": 3660,
+     "y": 100
+    },
+    {
+     "x": 5340,
+     "y": 100
+    },
+    {
+     "x": 5340,
+     "y": 3540
+    },
+    {
+     "x": 3660,
+     "y": 3540
+    }
+   ],
+   "edges": [],
+   "labelAt": {
+    "x": 4500,
+    "y": 1700
+   },
+   "areaPing": 1.7
+  },
+  {
+   "id": "r3",
+   "name": "臥室",
+   "type": "bedroom",
+   "polygon": [
+    {
+     "x": 5460,
+     "y": 100
+    },
+    {
+     "x": 9500,
+     "y": 100
+    },
+    {
+     "x": 9500,
+     "y": 3540
+    },
+    {
+     "x": 5460,
+     "y": 3540
+    }
+   ],
+   "edges": [],
+   "labelAt": {
+    "x": 7500,
+    "y": 1700
+   },
+   "areaPing": 4.2
+  },
+  {
+   "id": "r4",
+   "name": "玄關",
+   "type": "entrance",
+   "polygon": [
+    {
+     "x": 100,
+     "y": 3660
+    },
+    {
+     "x": 1740,
+     "y": 3660
+    },
+    {
+     "x": 1740,
+     "y": 5340
+    },
+    {
+     "x": 100,
+     "y": 5340
+    }
+   ],
+   "edges": [],
+   "labelAt": {
+    "x": 1050,
+    "y": 4950
+   },
+   "areaPing": 0.8
+  },
+  {
+   "id": "r5",
+   "name": "廚房",
+   "type": "kitchen",
+   "polygon": [
+    {
+     "x": 7260,
+     "y": 3660
+    },
+    {
+     "x": 9500,
+     "y": 3660
+    },
+    {
+     "x": 9500,
+     "y": 7100
+    },
+    {
+     "x": 7260,
+     "y": 7100
+    }
+   ],
+   "edges": [],
+   "labelAt": {
+    "x": 8400,
+    "y": 5300
+   },
+   "areaPing": 2.3
+  },
+  {
+   "id": "r6",
+   "name": "客廳/餐廳",
+   "type": "living",
+   "polygon": [
+    {
+     "x": 1860,
+     "y": 3660
+    },
+    {
+     "x": 7140,
+     "y": 3660
+    },
+    {
+     "x": 7140,
+     "y": 7100
+    },
+    {
+     "x": 100,
+     "y": 7100
+    },
+    {
+     "x": 100,
+     "y": 5460
+    },
+    {
+     "x": 1860,
+     "y": 5460
+    }
+   ],
+   "edges": [],
+   "labelAt": {
+    "x": 4600,
+    "y": 6100
+   },
+   "areaPing": 6.4
+  },
+  {
+   "id": "r7",
+   "name": "陽台",
+   "type": "balcony",
+   "polygon": [
+    {
+     "x": 100,
+     "y": 7300
+    },
+    {
+     "x": 9500,
+     "y": 7300
+    },
+    {
+     "x": 9500,
+     "y": 8300
+    },
+    {
+     "x": 100,
+     "y": 8300
+    }
+   ],
+   "edges": [],
+   "labelAt": {
+    "x": 4800,
+    "y": 7750
+   },
+   "areaPing": 2.8
+  }
+ ],
+ "columns": [],
+ "annotations": [],
+ "extraction": {
+  "provider": "mock",
+  "model": "mock-1",
+  "at": "2026-12-17T00:00:00Z",
+  "imageSha256": "602c54ec4565e9d607d38960bcc5703ee92affe9d0641964b2089d96696f388c",
+  "promptVersion": "expected",
+  "needsCalibration": false,
+  "warnings": [],
+  "unplacedOpenings": []
+ },
+ "meta": {
+  "createdAt": "2026-12-17T00:00:00Z",
+  "updatedAt": "2026-12-17T00:00:00Z"
+ }
+}

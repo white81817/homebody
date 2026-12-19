@@ -267,3 +267,37 @@ def test_empty_extraction_is_valid_draft() -> None:
     plan = run({"walls": [], "openings": [], "rooms": [], "dimensions": []}).plan
     assert plan.walls == [] and plan.rooms == []
     assert plan.extraction.needs_calibration
+
+
+def test_jitter_and_passage():
+    from app.plan.rectify import WorkWall, rectify
+
+    walls = [
+        WorkWall(a, b, 150, "partition")
+        for a, b in [
+            ((0, 0), (0, 1300)),
+            ((70, 1300), (70, 2800)),
+            ((-1000, 2970), (1000, 2970)),
+            ((1650, 2970), (3000, 2970)),
+            ((3150, 3100), (3150, 5000)),
+        ]
+    ]
+    result = rectify(walls, [])
+    assert result == rectify(walls[::-1], [])
+    edges = [(w.a, w.b) for w in result.walls]
+    assert len(edges) == 5
+    assert edges[0][1] == edges[1][1] == edges[2][0]
+    assert edges[2][1] == (1000, 2970)
+    assert edges[3] == ((1650, 2970), (3150, 2970))
+
+
+def test_preserve_partial_opening_and_jamb():
+    from app.plan.rectify import WorkWall, rectify
+
+    walls = [
+        WorkWall((0, 0), (1000, 0), 200, "interior"),
+        WorkWall((1240, 0), (2400, 0), 200, "interior"),
+        WorkWall((1120, 0), (1120, 1500), 150, "partition"),
+    ]
+    result = rectify(walls, [((400, 0), (1100, 0))])
+    assert result.walls[0].b == (1000, 0)

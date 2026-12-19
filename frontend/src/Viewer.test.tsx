@@ -24,7 +24,7 @@ it('builds actual room slabs, wall sections and walk ceilings', async () => {
   expect(bounds.max.y).toBeCloseTo(0)
   await scene.unmount()
 })
-it('moves the first-person camera across D2, resets keys on blur and exits', async () => {
+it('moves the first-person camera through walls and beyond the floor, resets keys on blur and exits', async () => {
   let camera!: Camera
   const exit = vi.fn()
   const scene = await create(<Walker space={space} start={[2850, 4300]} facing={[0, -1]} exit={exit} />, {
@@ -33,11 +33,11 @@ it('moves the first-person camera across D2, resets keys on blur and exits', asy
     },
   })
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))
-  await scene.advanceFrames(10, 0.1)
-  expect(camera.position.toArray()).toEqual([2.85, 1.6, expect.closeTo(2.9)])
+  await scene.advanceFrames(20, 0.1)
+  expect(camera.position.toArray()).toEqual([2.85, 1.6, expect.closeTo(-1.7)])
   window.dispatchEvent(new Event('blur'))
-  await scene.advanceFrames(10, 0.1)
-  expect(camera.position.z).toBeCloseTo(2.9)
+  await scene.advanceFrames(20, 0.1)
+  expect(camera.position.z).toBeCloseTo(-1.7)
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
   expect(exit).toHaveBeenCalled()
   await scene.unmount()

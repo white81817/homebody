@@ -52,7 +52,7 @@ class RectifyResult:
 
 
 def snap_tol(t1: float, t2: float) -> float:
-    return min(200.0, max(50.0, 0.75 * max(t1, t2)))
+    return min(280.0, max(160.0, 1.25 * max(t1, t2)))
 
 
 def _orient(w: WorkWall) -> str:
@@ -85,7 +85,13 @@ def _cluster_lines(walls: list[WorkWall]) -> None:
         group = sorted((w for w in walls if w.orient == orient), key=lambda w: w.a[coord])
         clusters: list[list[WorkWall]] = []
         for w in group:
-            if clusters and w.a[coord] - clusters[-1][-1].a[coord] <= LINE_CLUSTER_MM:
+            # Allow extra lateral jitter only for end-to-end continuations.
+            cluster = clusters[-1] if clusters else []
+            offset = w.a[coord] - cluster[0].a[coord] if cluster else math.inf
+            if offset <= LINE_CLUSTER_MM or (
+                offset <= 110
+                and any(min(dist(v.b, w.a), dist(w.b, v.a)) <= snap_tol(v.t, w.t) for v in cluster)
+            ):
                 clusters[-1].append(w)
             else:
                 clusters.append([w])
@@ -133,7 +139,13 @@ def _merge_collinear(walls: list[WorkWall], openings: list[tuple[P, P]]) -> list
                 bridged = gap > 0 and _gap_bridged(
                     orient, line_value, cur.b[along], nxt.a[along], max(cur.t, nxt.t), openings
                 )
-                if overlap or (similar and (gap <= snap_tol(cur.t, nxt.t) or bridged)):
+                close = 0 < gap <= snap_tol(cur.t, nxt.t) and not any(
+                    max(abs(a[coord] - line_value), abs(b[coord] - line_value)) <= max(cur.t, nxt.t) / 2 + 100
+                    and min(a[along], b[along]) < nxt.a[along]
+                    and max(a[along], b[along]) > cur.b[along]
+                    for a, b in openings
+                )
+                if overlap or (similar and (close or bridged)):
                     end = max(cur.b[along], nxt.b[along])
                     cur = WorkWall(
                         a=cur.a,
@@ -144,7 +156,7 @@ def _merge_collinear(walls: list[WorkWall], openings: list[tuple[P, P]]) -> list
                         orient=orient,
                     )
                 else:
-                    if 0 < gap <= snap_tol(cur.t, nxt.t):
+                    if close:
                         # different thickness, touching: meet at the midpoint
                         mid = (cur.b[along] + nxt.a[along]) / 2
                         if coord == 1:
@@ -160,7 +172,7 @@ def _merge_collinear(walls: list[WorkWall], openings: list[tuple[P, P]]) -> list
     return out
 
 
-def _snap_endpoints(walls: list[WorkWall]) -> None:
+def _snap_endpoints(walls: list[WorkWall], openings: list[tuple[P, P]]) -> None:
     """Move each endpoint along its own wall's line to meet a crossing wall's line."""
     sin_min = math.sin(math.radians(10))
     moves: list[tuple[WorkWall, str, P]] = []
@@ -182,15 +194,27 @@ def _snap_endpoints(walls: list[WorkWall]) -> None:
                     continue
                 tol = snap_tol(w.t, v.t)
                 d = dist(x, p)
-                if d > tol:
+                # Do not collapse short returns onto their opposite end.
+                opposite = w.b if end == "a" else w.a
+                if d > tol or (d > 0 and dist(x, opposite) < max(MIN_WALL_MM, w.length / 2)):
                     continue
                 s = dot(sub(x, v.a), dv)
                 if s < -tol or s > v.length + tol:
                     continue
                 if best is None or d < best[0]:
                     best = (d, x)
-            if best is not None and best[0] > 1e-9:
-                moves.append((w, end, best[1]))
+            if best is None or best[0] <= 1e-9:
+                continue
+            # Never shift an endpoint across a jamb or into an observed opening.
+            lo, hi = sorted((0.0, dot(sub(best[1], p), dw)))
+            if any(
+                max(abs(cross(sub(q, p), dw)) for q in (a, b)) <= w.t / 2 + 100
+                and min(dot(sub(q, p), dw) for q in (a, b)) < hi
+                and max(dot(sub(q, p), dw) for q in (a, b)) > lo
+                for a, b in openings
+            ):
+                continue
+            moves.append((w, end, best[1]))
     for w, end, x in moves:
         if end == "a":
             w.a = x
@@ -241,9 +265,10 @@ def rectify(walls: list[WorkWall], openings: list[tuple[P, P]]) -> RectifyResult
             continue
         ws.append(WorkWall(a=w.a, b=w.b, t=w.t, kind=w.kind, dashed=w.dashed))
     _angle_snap(ws)
+    ws.sort(key=lambda w: (w.a, w.b, w.t, w.kind, w.dashed))
     _cluster_lines(ws)
     ws = _merge_collinear(ws, openings)
-    _snap_endpoints(ws)
+    _snap_endpoints(ws, openings)
 
     quantized = []
     for w in ws:

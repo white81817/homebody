@@ -52,3 +52,10 @@ it('leaves walk controls to Viewer', () => {
   for (const key of ['Escape', 'ArrowRight', 'w', 'a', 's', 'd'])
     expect(shortcut({ key }, { ...pc, walking: true })).toBeUndefined()
 })
+
+it('reserves orbit arrows for the camera without changing Escape', () => {
+  const viewer = { ...pc, viewer: true }
+  expect(shortcut({ key: 'ArrowUp' }, viewer)).toBeUndefined()
+  expect(shortcut({ key: 'ArrowLeft', shiftKey: true }, viewer)).toBeUndefined()
+  expect(shortcut({ key: 'Escape' }, viewer)).toBe('cancel')
+})

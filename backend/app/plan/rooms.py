@@ -212,3 +212,16 @@ def _inset(face: Face, walls: dict[str, GraphWall]) -> None:
     face.clear = cleaned
     face.clear_edges = cleaned_edges
     face.collapsed = len(cleaned) < 3 or signed_area(cleaned) <= 0 or not is_simple_polygon(cleaned)
+
+
+def structural_box(face: Face, labels: list[str]) -> bool:
+    """Only compact, tiny anonymous faces or explicitly marked shafts/columns."""
+    names = {name.strip().lower() for name in labels} - {"", "未命名空間"}
+    if names - {"柱", "柱子", "結構柱", "管道", "管道間", "管道井", "column", "shaft"}:
+        return False
+    area = abs(face.clear_area)
+    if names:
+        return area < 1_500_000
+    perimeter = sum(math.dist(p, face.clear[i - 1]) for i, p in enumerate(face.clear))
+    # Rectangle aspect ratio up to roughly 3:1, independent of orientation.
+    return 0 < area < 850_000 and perimeter**2 <= 22 * area

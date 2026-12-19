@@ -72,6 +72,7 @@ export default function Shortcuts({
       const action = shortcut(e, {
         mac,
         editable: !!target?.closest('input,textarea,select') || target?.isContentEditable,
+        viewer: !!document.querySelector('[data-walking]'),
         walking: !!document.querySelector('[data-walking=true]'),
         help: panel.open,
         modal: !!document.querySelector('dialog[open]:not(.keys)'),

@@ -9,7 +9,7 @@ from typing import Any, Protocol
 from ..images import PreparedImage
 from .raw import RawExtraction
 
-PROMPT_VERSION = "2026-12-18.1"
+PROMPT_VERSION = "2026-12-19.1"
 TOOL_NAME = "report_floor_plan"
 
 
@@ -88,6 +88,13 @@ Draw walls CONTINUOUS through door and window openings (the opening is reported 
 Trace dashed or thin interior partitions as continuous walls with style="dashed", kind="partition" \
 for review, even behind furniture. Exclude dimension lines. Otherwise style="solid".
 kind = exterior (outer envelope, usually thickest), interior (structural/RC), partition (thin).
+All room and exterior walls MUST meet at exact shared corner vertices with ZERO gaps. At T-junctions
+end exactly on the joining wall. Always enclose every balcony (陽台, 前陽台, 後陽台, 工作陽台) as a
+closed polygon: trace outer railings/parapets AND both side returns as exterior or thin partition
+walls connected to the adjacent exterior walls.
+Never wrap walls around solid black, dark-filled or hatched structural columns (結構柱/柱子) or
+small pipe shafts along walls or corners to make tiny rooms. Continue the room boundary cleanly
+along the inner face or outer boundary of the block. Report column blocks only in columns.
 - openings: doors (door), sliding doors (sliding_door, incl. 落地窗/拉門), windows (window), \
 and doorless openings (opening). a and b are the two jambs ON the host wall centreline. For \
 hinged doors also give hinge_at (the hinged jamb) and swing_toward (a point in the room the leaf \
@@ -98,7 +105,7 @@ is printed for it.
 - dimensions: every dimension string verbatim exactly as printed (e.g. "3,600", "360", "3.6M"), \
 with a and b = the two tick/extension-line points of the span it measures.
 - units_hint: "mm" or "cm" only if the sheet states the unit (e.g. 單位：mm), else "unknown".
-- columns: isolated structural columns (柱) as polygons.
+- columns: all structural columns (柱) as polygons.
 
 - furniture: report visible drawn furniture and fixtures individually with kind (e.g. sofa,
 l_sofa, coffee_table, tv_console, dining_table, dining_chair, bed_single, bed_double, wardrobe,

@@ -23,8 +23,7 @@ def is_interior(room: Room) -> bool:
 
 
 def suggest_scale(labels: list[str], rooms: list[Room], mm_per_px: float) -> ScaleSuggestion | None:
-    interior = [r for r in rooms if is_interior(r)]
-    total = sum(map(area_m2, interior))
+    total = sum(map(area_m2, rooms))
     if not total:
         return None
     # Sum only rooms with printed areas for the per-room estimate.
@@ -34,13 +33,13 @@ def suggest_scale(labels: list[str], rooms: list[Room], mm_per_px: float) -> Sca
         match = re.search(r"(\d+(?:\.\d+)?)\s*(坪|m2|平方公尺|平方米)", text, re.I)
         if not match and "坪數" in text:
             match = re.search(r"坪數\s*:?\s*(\d+(?:\.\d+)?)\s*(坪?)$", text)
-        if not match or re.search("公設|車位|陽台", text):
+        if not match or re.search("公設|車位|陽[台臺]", re.sub("(?<!不)含陽[台臺]", "", text)):
             continue
         area = float(match[1]) * (PING_M2 if match[2] in ("坪", "") else 1)
         if 0 < area <= 100000:
             priority = 4 if "權狀" in text else 0 if "室內" in text else 1 if "主建物" in text else 3
             options.append((priority, label, area, [], total))
-    labelled = [r for r in interior if r.area_ping and area_m2(r)]
+    labelled = [r for r in rooms if r.area_ping and area_m2(r)]
     if labelled:
         area = sum(r.area_ping or 0 for r in labelled) * PING_M2
         options.append(

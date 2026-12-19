@@ -29,7 +29,7 @@ export function AreaCalibration({
       <h3>{confirmed ? '比例已確認' : '輸出與 3D 前請先確認比例'}</h3>
       {total > 0 && (
         <p>
-          目前室內淨面積 {total.toFixed(2)} m²（{(total / PING_M2).toFixed(2)} 坪），不含陽台。
+          目前室內淨面積 {total.toFixed(2)} m²（{(total / PING_M2).toFixed(2)} 坪），含陽台。
         </p>
       )}
       <details open={!confirmed}>
@@ -74,7 +74,7 @@ export function AreaCalibration({
             )}
             <details className="title-area">
               <summary>權狀坪數＋公設比</summary>
-              <p>換算結果將套用至室內淨面積，不含陽台。</p>
+              <p>換算結果將套用至室內淨面積，含陽台。</p>
               {title.fields}
               <small>{title.error || '換算室內約 ' + title.ping.toFixed(1) + ' 坪'}</small>
               <button

@@ -19,7 +19,7 @@ from .furniture_match import FurnitureObservation, infer_rooms, place_observed_f
 from .geometry import P, cross, dot, point_in_polygon, signed_area, sub, unit
 from .rectify import FinalWall, WorkWall, rectify
 from .review import PING_M2, area_m2, is_interior, suggest_scale, unit_candidates
-from .rooms import GraphWall, find_faces
+from .rooms import GraphWall, find_faces, structural_box
 from .roomtypes import room_type_for
 from .scale import estimate_scale
 
@@ -175,7 +175,9 @@ def finish_openings(
     return openings
 
 
-def derive_rooms(final: list[FinalWall], labels: list[tuple[RawRoom, P]], warn: Warn) -> list[s.Room]:
+def derive_rooms(
+    final: list[FinalWall], labels: list[tuple[RawRoom, P]], warn: Warn, *, redundant: set[str] | None = None
+) -> list[s.Room]:
     faces = find_faces([GraphWall(id=w.id, a=w.a, b=w.b, thickness=w.thickness) for w in final])
     if faces.dangling_wall_ids:
         warn(
@@ -196,7 +198,19 @@ def derive_rooms(final: list[FinalWall], labels: list[tuple[RawRoom, P]], warn: 
             if i not in used_labels and (point_in_polygon(at, f.clear) or point_in_polygon(at, center))
         ]
         used_labels.update(mine)
+        if redundant is not None and structural_box(f, [labels[i][0].name for i in mine]):
+            redundant.update(f.wall_ids)
+            continue
         room_drafts.append((f, mine))
+
+    if redundant is not None:
+        for face, _ in room_drafts:
+            redundant.difference_update(face.wall_ids)
+        # Even an incomplete exterior can run straight through a box. Preserve
+        # its split segment when the neighbouring room has not closed yet.
+        if redundant:
+            through = {p for w in final if w.id not in redundant for p in (w.a, w.b)}
+            redundant.difference_update(w.id for w in final if w.a in through and w.b in through)
 
     rooms: list[s.Room] = []
     drafts_sorted = []
@@ -388,7 +402,10 @@ def postprocess(
 
         # ---- rooms ------------------------------------------------------------
         labels = [(r, mm(r.label_at.t())) for r in raw.rooms]
-        rooms = derive_rooms(final, labels, warn)
+        redundant: set[str] = set()
+        rooms = derive_rooms(final, labels, warn, redundant=redundant)
+        redundant.difference_update(o.wall_id for o in openings)
+        walls = [w for w in walls if w.id not in redundant]
         furniture = (
             place_observed_furniture(
                 FurnitureObservation(

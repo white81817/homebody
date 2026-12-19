@@ -225,12 +225,7 @@ export function calibrate(plan: PlanV1, a: P, b: P, lengthMm: number): PlanV1 {
 export const PING_M2 = 3.305785
 
 export function interiorArea(plan: PlanV1, roomIds?: string[]) {
-  const rooms = (plan.rooms ?? []).filter(
-    (r) =>
-      r.type !== 'balcony' &&
-      !(r.type === 'utility' && /陽[台臺]/.test(r.name)) &&
-      (!roomIds?.length || roomIds.includes(r.id)),
-  )
+  const rooms = (plan.rooms ?? []).filter((r) => !roomIds?.length || roomIds.includes(r.id))
   if (roomIds?.length && rooms.length !== roomIds.length) return 0
   return rooms.reduce((sum, r) => sum + Math.abs(signedArea(r.polygon.map(pt))) / 1e6, 0)
 }

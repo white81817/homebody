@@ -15,8 +15,13 @@ it('requires an explicit scale even on a legacy plan with good printed dimension
   expect(interiorArea(next, rooms)).toBeCloseTo(measured * 4)
   expect(outputIssues(next)).toEqual([])
   expect(scaleConfirmed(JSON.parse(JSON.stringify(next)))).toBe(true)
-  expect(interiorArea(p, [p.rooms!.find((r) => r.type === 'balcony')!.id])).toBe(0)
-  expect(interiorArea({ ...p, rooms: [{ ...room, name: '工作陽臺', type: 'utility' }] })).toBe(0)
+  expect(interiorArea(p, [p.rooms!.find((r) => r.type === 'balcony')!.id])).toBeGreaterThan(0)
+  expect(
+    interiorArea({
+      ...p,
+      rooms: [{ ...room, name: '工作陽臺', type: 'utility' }],
+    }),
+  ).toBeGreaterThan(0)
   expect(calibrateArea(p, 0)).toBe(p)
   expect(calibrateArea(p, 1, ['missing'])).toBe(p)
   expect(calibrateArea(p, Infinity)).toBe(p)

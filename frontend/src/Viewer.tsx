@@ -1,3 +1,4 @@
+import { cameraStep } from './lib/cameraStep'
 import MobileSheet from './MobileSheet'
 import { useFinishes } from './lib/three/finishes'
 import type { Room } from './lib/plan/types.gen'
@@ -7,10 +8,10 @@ import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import { DoubleSide, Plane, Raycaster, Shape, Vector2, Vector3, type Group, type Object3D } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Footprints, Box, RotateCcw } from 'lucide-react'
-import { type P, add, sub, scale, unit } from './lib/plan/geom'
+import { type P, add, sub } from './lib/plan/geom'
 import { pt } from './lib/plan/derive'
 import type { FurnitureInstance, PlanV1, Pt } from './lib/plan/types.gen'
-import { buildSpace, spawn, walk, lookout, EYE, type Space } from './lib/plan/space'
+import { buildSpace, spawn, lookout, EYE, type Space } from './lib/plan/space'
 import { replaceItem, snap } from './lib/furniture/snap'
 import type { Tools } from './Workspace'
 import FurnitureModel from './FurnitureModel'
@@ -114,7 +115,9 @@ export function Architecture({
               <meshStandardMaterial color="#62b5d3" transparent opacity={0.46} depthWrite={false} />
             ) : (
               <meshStandardMaterial
-                color={b.kind === 'threshold' ? '#b89168' : b.wall.kind === 'exterior' ? '#e3e5dc' : '#fff9ef'}
+                color={
+                  b.kind === 'threshold' ? '#b89168' : b.wall.kind === 'exterior' ? '#e3e5dc' : '#fff9ef'
+                }
               />
             )}
           </mesh>
@@ -123,6 +126,66 @@ export function Architecture({
     </>
   )
 }
+function blocked(target: EventTarget | null) {
+  return (
+    document.querySelector('dialog[open], [role="dialog"]') ||
+    (target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select')))
+  )
+}
+
+function useCameraKeys(target?: React.RefObject<Vector3 | null>, exit?: () => void) {
+  const { camera } = useThree()
+  const keys = useRef(new Set<string>())
+  useLayoutEffect(() => {
+    const pressed = keys.current
+    const clear = () => pressed.clear()
+    function key(e: KeyboardEvent) {
+      if (e.type === 'keyup') {
+        pressed.delete(e.code)
+        return
+      }
+      if (
+        (blocked(e.target) || e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey)
+      )
+        return
+      if (e.code === 'Escape') exit?.()
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pressed.add(e.code)
+      if (
+        !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+          e.code,
+        )
+      )
+        return
+      e.preventDefault()
+      pressed.add(e.code)
+    }
+    window.addEventListener('keydown', key)
+    window.addEventListener('keyup', key)
+    window.addEventListener('blur', clear)
+    return () => {
+      clear()
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('keyup', key)
+      window.removeEventListener('blur', clear)
+    }
+  }, [exit])
+  useFrame((_, dt) => {
+    if (!keys.current.size) return
+    if (blocked(document.activeElement)) {
+      keys.current.clear()
+      return
+    }
+    const forward = camera.getWorldDirection(new Vector3())
+    const [dx, dz] = cameraStep(keys.current, [forward.x, forward.z], dt)
+    camera.position.x += dx
+    camera.position.z += dz
+    if (target?.current) {
+      target.current.x += dx
+      target.current.z += dz
+    }
+  })
+}
+
 export function Walker({
   space,
   start,
@@ -136,78 +199,33 @@ export function Walker({
   facing?: P
 }) {
   const { camera, gl } = useThree()
-  const keys = useRef(new Set<string>())
-  const pos = useRef(start)
+  useCameraKeys(undefined, exit)
   useLayoutEffect(() => {
-    const canvas = gl.domElement,
-      pressed = keys.current
-    pos.current = start
+    const canvas = gl.domElement
     camera.position.set(start[0] / 1000, EYE / 1000, start[1] / 1000)
     // Forward in plan coordinates is (-sin(yaw), -cos(yaw)); face the longest open view.
     const [dx, dy] = facing ?? lookout(space, start)
     camera.rotation.set(0, Math.atan2(-dx, -dy), 0, 'YXZ')
-    const clear = () => pressed.clear()
-    function key(e: KeyboardEvent) {
-      if (
-        e.type === 'keydown' &&
-        (document.querySelector('dialog[open]') ||
-          e.isComposing ||
-          e.keyCode === 229 ||
-          e.altKey ||
-          (e.target instanceof HTMLElement &&
-            (e.target.isContentEditable || e.target.closest('input,textarea,select'))))
-      )
-        return
-      if (e.type === 'keydown' && e.code === 'Escape') exit()
-      if (
-        !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
-          e.code,
-        ) ||
-        e.altKey ||
-        e.ctrlKey ||
-        e.metaKey
-      )
-        return
-      e.preventDefault()
-      if (e.type === 'keydown') pressed.add(e.code)
-      else pressed.delete(e.code)
-    }
     function look(e: PointerEvent) {
       if (!(e.buttons & 1)) return
       camera.rotation.y -= e.movementX * 0.004
       camera.rotation.x = Math.min(1.45, Math.max(-1.45, camera.rotation.x - e.movementY * 0.004))
     }
     const capture = (e: PointerEvent) => canvas.setPointerCapture(e.pointerId)
-    window.addEventListener('keydown', key)
-    window.addEventListener('keyup', key)
-    window.addEventListener('blur', clear)
     canvas.addEventListener('pointerdown', capture)
     canvas.addEventListener('pointermove', look)
     return () => {
-      clear()
-      window.removeEventListener('keydown', key)
-      window.removeEventListener('keyup', key)
-      window.removeEventListener('blur', clear)
       canvas.removeEventListener('pointerdown', capture)
       canvas.removeEventListener('pointermove', look)
     }
-  }, [gl, camera, start, exit, space, facing])
-  useFrame((_, dt) => {
-    const down = (a: string, b: string) => Number(keys.current.has(a) || keys.current.has(b))
-    const forward = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')
-    const right = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
-    if (!forward && !right) return
-    const x = Math.sin(camera.rotation.y),
-      z = Math.cos(camera.rotation.y)
-    const direction = unit([right * z - forward * x, -forward * z - right * x])
-    pos.current = walk(space, pos.current, scale(direction, 1400 * Math.min(dt, 0.1)))
-    camera.position.set(pos.current[0] / 1000, EYE / 1000, pos.current[1] / 1000)
-  })
+  }, [gl, camera, start, space, facing])
   return null
 }
 
 export function Orbit({ tools, center, span }: { tools: Tools; center: P; span: number }) {
   const { camera, gl, size } = useThree()
+  const target = useRef<Vector3 | null>(null)
+  useCameraKeys(target)
   const furniture = useRef<Group>(null)
   const [preview, show] = useState<FurnitureInstance>()
   const onCommit = useRef(tools.commit)
@@ -219,6 +237,7 @@ export function Orbit({ tools, center, span }: { tools: Tools; center: P; span: 
     const orbit = new OrbitControls(camera, gl.domElement)
     const distance = span * Math.max(1, size.height / size.width)
     camera.position.set(center[0] + distance * 0.38, distance * 1.26, center[1] + distance * 0.94)
+    target.current = orbit.target
     orbit.target.set(center[0], 1, center[1])
     orbit.maxPolarAngle = Math.PI * 0.49
     orbit.minDistance = 0.4
@@ -285,7 +304,12 @@ export function Orbit({ tools, center, span }: { tools: Tools; center: P; span: 
   return (
     <group ref={furniture}>
       {plan.furniture?.map((f) => (
-        <FurnitureModel projectId={tools.plan.id} key={f.id} item={preview?.id === f.id ? preview : f} selected={selection === f.id} />
+        <FurnitureModel
+          projectId={tools.plan.id}
+          key={f.id}
+          item={preview?.id === f.id ? preview : f}
+          selected={selection === f.id}
+        />
       ))}
     </group>
   )
@@ -325,9 +349,12 @@ export default function Viewer(tools: Tools) {
         dpr={[1, 2]}
         camera={{ fov: 52, near: 0.025, far: 4000 }}
         fallback={<p>此瀏覽器不支援 WebGL，請啟用硬體加速。</p>}
-        onCreated={({ gl, scene }) => {
+        onCreated={({ gl, scene, camera }) => {
           // Lets end-to-end tests inspect the rendered scene graph.
-          Object.assign(gl.domElement, { __homebodyScene: scene })
+          Object.assign(gl.domElement, {
+            __homebodyScene: scene,
+            __homebodyCamera: camera,
+          })
         }}
       >
         <color attach="background" args={['#e5e8ed']} />
@@ -381,10 +408,10 @@ export default function Viewer(tools: Tools) {
       )}
       <div className="hint">
         {inside
-          ? 'WASD 或方向鍵移動 · 按住滑鼠拖曳轉頭 · Esc 結束漫遊 · 家具可穿越'
+          ? '方向鍵／WASD 移動視角（可穿牆） · 按住滑鼠拖曳轉頭 · Esc 結束漫遊'
           : !start
-            ? '沒有足夠空間開始漫遊'
-            : '拖曳環視 · 滾輪縮放 · 拖曳家具移動，選取後可旋轉'}
+            ? '方向鍵／WASD 移動視角（可穿牆） · 沒有足夠空間開始漫遊'
+            : '方向鍵／WASD 移動視角（可穿牆） · 拖曳環視 · 滾輪縮放 · 拖曳家具移動，選取後可旋轉'}
       </div>
     </div>
   )

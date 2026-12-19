@@ -59,10 +59,13 @@ def test_dashed_split_and_room_hint():
 
 
 @pytest.mark.parametrize("name", ["陽台", "工作陽臺"])
-def test_exclude_balcony_and_small_units(name):
+def test_include_balcony_in_scale_only(name):
     divider = dict(a=dict(x=700, y=50), b=dict(x=700, y=850), thickness_px=10)
     balcony = dict(name=name, label_at=dict(x=800, y=200))
-    p = run(dict(walls=[*rectangle(100), divider], rooms=[balcony])).plan
+    p = run(dict(walls=[*rectangle(100), divider], rooms=[balcony], area_labels=["室內15坪（含陽台）"])).plan
+    assert p.extraction.scale_suggestion.mm_per_px == pytest.approx(
+        10 * math.sqrt(15 * PING_M2 / sum(map(area_m2, p.rooms)))
+    )
     assert "ROOM_NOT_SPLIT" in codes(p)
     divider["a"]["x"] = divider["b"]["x"] = 500
     assert "ROOM_NOT_SPLIT" not in codes(run(dict(walls=[*rectangle(100), divider], rooms=[balcony])).plan)
@@ -149,3 +152,25 @@ def test_model_requires_saved_geometry_and_confirmation(tmp_path):
         client.put(url, headers=h, json={"version": 2, "plan": plan}).raise_for_status()
         reject("SCALE_NOT_CONFIRMED", {"plan": dict(plan, source=None)})
         assert client.post(url + "/model3d", headers=h).status_code == 202
+
+
+@pytest.mark.parametrize("name", [None, "管道間", "儲藏"])
+def test_exterior_box(name):
+    walls = rectangle(100, 578)
+    for a, b in [((678, 361), (743, 361)), ((678, 396), (743, 396)), ((736, 361), (736, 396))]:
+        walls.append(dict(a=dict(x=a[0], y=a[1]), b=dict(x=b[0], y=b[1]), thickness_px=10))
+    rooms = [dict(name=name, label_at=dict(x=710, y=378))] if name else []
+    p = run(dict(walls=walls, rooms=rooms)).plan
+    assert len(p.rooms) == (2 if name == "儲藏" else 1)
+    assert len(p.walls) == (9 if name == "儲藏" else 6)
+    assert "DANGLING_WALL" not in codes(p)
+
+
+def test_protrusion_on_incomplete_exterior():
+    walls = [dict(a=dict(x=678, y=100), b=dict(x=678, y=552), thickness_px=20, kind="exterior")]
+    for a, b in [((678, 361), (743, 361)), ((678, 396), (743, 396)), ((736, 361), (736, 396))]:
+        walls.append(dict(a=dict(x=a[0], y=a[1]), b=dict(x=b[0], y=b[1]), thickness_px=10))
+    p = run(dict(walls=walls)).plan
+    assert not p.rooms
+    assert len(p.walls) == 3
+    assert all(w.a.x == w.b.x for w in p.walls)

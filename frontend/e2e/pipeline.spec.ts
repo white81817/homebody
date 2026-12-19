@@ -150,6 +150,22 @@ test('範例平面圖 → 2D 校正 → 3D → 立面圖 → 家具', async ({ p
   await waitForCanvas(page)
   await expect(page.getByRole('button', { name: '環視' })).toHaveClass(/active/)
   await shot(page, 'view-3d-orbit')
+  const cameraZ = () =>
+    page.locator('.viewer canvas').evaluate(
+      (el) =>
+        (
+          el as HTMLCanvasElement & {
+            __homebodyCamera: { position: { z: number } }
+          }
+        ).__homebodyCamera.position.z,
+    )
+  const before = await cameraZ()
+  await page.keyboard.down('ArrowUp')
+  try {
+    await expect.poll(cameraZ).toBeLessThan(before - 0.1)
+  } finally {
+    await page.keyboard.up('ArrowUp')
+  }
   await page.getByRole('button', { name: '漫遊' }).click()
   await expect(page.getByRole('button', { name: '漫遊' })).toHaveClass(/active/)
   await expect(page.locator('.viewer .hint')).toContainText('Esc 結束漫遊')

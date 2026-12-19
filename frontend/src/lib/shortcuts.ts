@@ -6,6 +6,7 @@ type Context = {
   mac: boolean
   editable?: boolean
   walking?: boolean
+  viewer?: boolean
   help?: boolean
   modal?: boolean
 }
@@ -30,7 +31,7 @@ export function shortcut(e: Key, c: Context) {
   if (c.editable) return
   if (question) return 'help'
   if (k === 'r') return shift ? 'leftRotate' : 'rightRotate'
-  if (!c.walking && ['arrowup', 'arrowdown', 'arrowright', 'arrowleft'].includes(k))
+  if (!c.viewer && !c.walking && ['arrowup', 'arrowdown', 'arrowright', 'arrowleft'].includes(k))
     return shift ? 'largeNudge' : 'nudge'
   if (k === '+' || k === '=' || e.code === 'Equal') return 'zoomIn'
   if (shift) return

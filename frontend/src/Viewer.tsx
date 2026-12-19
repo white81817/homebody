@@ -1,3 +1,4 @@
+import MobileSheet from './MobileSheet'
 import { useFinishes } from './lib/three/finishes'
 import type { Room } from './lib/plan/types.gen'
 import { StylePanel } from './RoomFinishes'
@@ -247,6 +248,8 @@ export function Orbit({ tools, center, span }: { tools: Tools; center: P; span: 
       const item = plan.furniture?.find((f) => f.id === obj?.userData.itemId)
       select(item?.id ?? '')
       if (!item) return
+      if (window.matchMedia?.('(max-width: 790px)').matches)
+        window.dispatchEvent(new CustomEvent('homebody:open-sheet'))
       // Capture before OrbitControls starts rotating the scene.
       e.stopImmediatePropagation()
       el.setPointerCapture(e.pointerId)
@@ -299,6 +302,7 @@ function framing(walls: PlanV1['walls']) {
 }
 export default function Viewer(tools: Tools) {
   const { plan } = tools
+  const selected = plan.furniture?.find((f) => f.id === tools.selection)
   const [walking, setWalking] = useState(false)
   const [cut, setCut] = useState(false)
   const [reset, restart] = useState(0)
@@ -369,8 +373,12 @@ export default function Viewer(tools: Tools) {
           <RotateCcw />
         </button>
       </div>
-      {!inside && <StylePanel {...tools} />}
-      {!inside && <FurnitureTools {...tools} appearance />}
+      {!inside && (
+        <MobileSheet context={selected?.id} name={selected?.label}>
+          <StylePanel {...tools} />
+          <FurnitureTools {...tools} appearance />
+        </MobileSheet>
+      )}
       <div className="hint">
         {inside
           ? 'WASD 或方向鍵移動 · 按住滑鼠拖曳轉頭 · Esc 結束漫遊 · 家具可穿越'

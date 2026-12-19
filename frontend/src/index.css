@@ -699,18 +699,6 @@ aside .room {
   }
 }
 @media screen and (max-width: 790px) {
-  .workspace nav,
-  .workspace footer {
-    flex-wrap: wrap;
-  }
-  .workarea {
-    flex-direction: column;
-    min-height: 75dvh;
-  }
-  .workarea > aside {
-    width: 100%;
-    max-height: 30dvh;
-  }
   .viewer .hint {
     width: max-content;
     max-width: 100%;
@@ -1196,4 +1184,187 @@ section.appearance {
   color: #6f1710;
   border-color: #6f1710;
   background: #ebe4d7;
+}
+
+@media screen and (max-width: 790px) {
+  .workspace {
+    --peek: calc(56px + env(safe-area-inset-bottom));
+    padding-top: env(safe-area-inset-top);
+  }
+  .workspace header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  .workspace header strong,
+  .workspace footer {
+    display: none;
+  }
+  .workspace header .brand span {
+    display: none;
+  }
+  .workspace header .row {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .workspace header nav,
+  .workspace header .row,
+  .workspace .bar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .workspace header nav {
+    margin: 0;
+  }
+  .workspace header :is(nav, .row)::-webkit-scrollbar,
+  .workspace .bar::-webkit-scrollbar {
+    display: none;
+  }
+  .workspace header :is(button, nav a),
+  .workspace .bar > * {
+    flex: none;
+    min-height: 44px;
+    padding: 6px 9px;
+  }
+  .workspace header .planner-launch {
+    flex-direction: row;
+  }
+  .stage {
+    padding: 6px 6px var(--peek);
+    gap: 4px;
+  }
+  .stage .zoom,
+  .viewer[data-walking='false'] .hint {
+    bottom: calc(var(--peek) + 8px);
+  }
+  .mobile-sheet,
+  .workspace .planner {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    overflow: hidden;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 0 -4px 24px #1b222c24;
+  }
+  .workspace .planner {
+    height: 85dvh;
+  }
+  .workspace .planner-top button {
+    min-width: 48px;
+    min-height: 48px;
+    background: #ffffff26;
+  }
+  .mobile-sheet {
+    background: white;
+    z-index: 10;
+    --height: 52dvh;
+    height: clamp(var(--peek), calc(var(--height) + var(--drag, 0px)), 82dvh);
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-sheet[data-stop='peek'] {
+    --height: var(--peek);
+  }
+  .mobile-sheet[data-stop='peek']:not([style*='--drag']) .sheet-body {
+    display: none;
+  }
+  .mobile-sheet[data-stop='full'] {
+    --height: 82dvh;
+  }
+  .mobile-sheet .sheet-handle {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 56px;
+    touch-action: none;
+    border: none;
+    background: white;
+    color: #3b4553;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sheet-handle::before {
+    content: '';
+    display: block;
+    margin: 0 auto 6px;
+    width: 44px;
+    height: 5px;
+    border-radius: 5px;
+    background: #ebe4d7;
+  }
+  .sheet-body {
+    overflow: auto;
+    padding: 0 12px 24px;
+  }
+  .sheet-body,
+  .sheet-body .catalog,
+  .planner-scroll {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+  .sheet-body aside {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .sheet-body aside section:has(> .itemtools) {
+    order: -1;
+  }
+  .sheet-body .style-panel[open] {
+    order: -2;
+  }
+  .viewer .sheet-body :is(.style-panel, .itemtools),
+  .sheet-body .swap .visual-grid {
+    position: static;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+  .workspace
+    .sheet-body
+    :is(button, select, summary, input:not([type='checkbox'])) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .sheet-body summary {
+    line-height: 44px;
+  }
+}
+
+@media screen and (max-width: 790px) {
+  .workspace {
+    overflow-x: clip;
+  }
+  .sheet-slot > .model-panel,
+  .mobile-inline-panel > .model-panel {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+  }
+  .mobile-inline-panel {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    max-height: 52dvh;
+    overflow: auto;
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+    background: white;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -4px 24px #1b222c24;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
 }

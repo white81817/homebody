@@ -1,3 +1,5 @@
+import { pinchStep } from './lib/plan/pinch'
+import MobileSheet from './MobileSheet'
 import { StylePanel } from './RoomFinishes'
 import { FurnitureSymbol } from './FurnitureSymbol'
 import { useState, useRef, useEffect, useMemo, type PointerEvent } from 'react'
@@ -248,12 +250,31 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
       begin(undefined)
     }
   }
+  const selected = plan.furniture?.find((f) => f.id === selection)
+  const touches = useRef(new Map<number, P>())
+  const pinching = useRef(false)
+  function finishTouch(e: PointerEvent<SVGSVGElement>) {
+    const active = touches.current
+    if (!active.delete(e.pointerId)) return false
+    const consumed = pinching.current
+    if (!active.size) pinching.current = false
+    return consumed
+  }
   function down(e: PointerEvent<SVGSVGElement>) {
     if (end || e.button > 1) return
     const p = point(e)
     const { kind, id = '', node } = (e.target as SVGElement).dataset
     const client: P = [e.clientX, e.clientY]
     e.currentTarget.setPointerCapture(e.pointerId)
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, client)
+      if (touches.current.size >= 2) {
+        pinching.current = true
+        drag.current = undefined
+        previewPlan(undefined)
+        return
+      }
+    }
     if (activeMode === 'pan' || e.button === 1) {
       drag.current = {
         kind: 'pan',
@@ -280,12 +301,30 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
       } else fail('請點選牆線以加入門窗。')
       return
     }
+    if (kind === 'item' && id === selected?.id && window.matchMedia?.('(max-width: 790px)').matches)
+      window.dispatchEvent(new CustomEvent('homebody:open-sheet'))
     select(id)
     if (id) show(false)
     if (kind === 'wall' || kind === 'node' || kind === 'opening' || kind === 'item' || kind === 'rotate')
       drag.current = { kind, id, start: node ? JSON.parse(node) : p, client }
   }
   function motion(e: PointerEvent<SVGSVGElement>, release = false) {
+    const active = touches.current
+    if (release && finishTouch(e)) return
+    if (active.has(e.pointerId)) {
+      const { left, top, width, height } = e.currentTarget.getBoundingClientRect()
+      const pair = (): [P, P] => {
+        const [a, b] = Array.from(active.values(), ([x, y]): P => [x - left - width / 2, y - top - height / 2])
+        return [a, b]
+      }
+      const prev = pair()
+      active.set(e.pointerId, [e.clientX, e.clientY])
+      if (active.size === 2) {
+        const next = pair()
+        setBox((b) => pinchStep(prev, next, b, width, height))
+      }
+      if (pinching.current) return
+    }
     const p = point(e)
     const d = drag.current
     if (release) drag.current = undefined
@@ -335,7 +374,9 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
           <button
             className={catalog ? 'active' : ''}
             onClick={() => {
-              show(!catalog)
+              if (catalog && document.querySelector('.mobile-sheet[data-stop="peek"]')) {
+                window.dispatchEvent(new CustomEvent('homebody:open-sheet'))
+              } else show(!catalog)
               tool('select')
             }}
           >
@@ -373,7 +414,14 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
           onPointerDown={down}
           onPointerMove={(e) => motion(e)}
           onPointerUp={(e) => motion(e, true)}
-          onPointerCancel={() => {
+          onLostPointerCapture={(e) => {
+            if (touches.current.has(e.pointerId) && !finishTouch(e)) {
+              drag.current = undefined
+              previewPlan(undefined)
+            }
+          }}
+          onPointerCancel={(e) => {
+            if (finishTouch(e)) return
             if (spacePan) drag.current = undefined
             else tool('select')
           }}
@@ -655,6 +703,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
           </form>
         )}
       </div>
+      <MobileSheet context={catalog ? 'catalog' : selected?.id} name={catalog ? undefined : selected?.label}>
       <aside>
         <StylePanel {...tools} />
         {catalog ? (
@@ -737,6 +786,7 @@ export default function Editor(tools: Tools & { issues: Issue[]; savedVersion?: 
           </>
         )}
       </aside>
+      </MobileSheet>
     </div>
   )
 }

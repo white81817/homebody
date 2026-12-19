@@ -1,7 +1,7 @@
 from io import BytesIO
 from pathlib import Path
 
-from helpers import codes, run
+from helpers import codes, run, wall_set
 from PIL import Image, ImageDraw
 
 from app.plan.postprocess import AreaTarget
@@ -13,14 +13,38 @@ from app.vision.raw import RawExtraction
 def source():
     """Synthetic silhouette from the reported 754×606 upload bounds."""
     image = Image.new("RGB", (754, 606), "white")
-    ImageDraw.Draw(image).polygon(
+    draw = ImageDraw.Draw(image)
+    draw.polygon(
         [
             (154, 6),
             (708, 6),
-            (708, 31),
-            (750, 31),
-            (750, 401),
-            (717, 401),
+            (708, 18),
+            (727, 20),
+            (737, 23),  # isolated ink before the sustained railing edge
+            (727, 24),
+            (732, 30),
+            (749, 33),
+            (749, 56),
+            (753, 60),
+            (752, 110),
+            (749, 120),
+            (749, 200),
+            (753, 210),
+            (751, 230),
+            (749, 240),
+            (749, 366),
+            (742, 370),
+            (742, 380),
+            (749, 390),
+            (749, 400),
+            (716, 410),
+            (716, 520),
+            (753, 530),
+            (749, 540),
+            (753, 550),
+            (738, 570),
+            (720, 580),
+            (716, 600),
             (717, 605),
             (6, 605),
             (6, 547),
@@ -30,6 +54,8 @@ def source():
         ],
         fill="#eeeeee",
     )
+    draw.rectangle((638, 0, 708, 18), fill="black")
+    draw.polygon([(638, 18), (708, 18), (727, 20), (732, 30), (638, 30)], fill="black")
     buf = BytesIO()
     image.save(buf, "PNG")
     return buf.getvalue()
@@ -42,6 +68,13 @@ def test_balconies():
         r.name: r.type for r in plan.rooms
     }.items()
     assert not {"ORPHAN_LABEL", "DANGLING_WALL"} & set(codes(plan))
+
+    edges = wall_set(plan.walls)
+    (x, top), (_, bottom) = next((a, b) for a, b in edges if a[0] == b[0] and a[0] > 12800)
+    assert 330 <= top <= 370
+    assert bottom == 3710
+    assert ((11070, top), (x, top)) in edges
+    assert ((11710, bottom), (x, bottom)) in edges
 
     target = AreaTarget(35)
     scaled = run(raw, image_width=754, image_height=606, png=source(), area=target).plan

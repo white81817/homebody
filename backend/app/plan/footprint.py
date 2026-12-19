@@ -114,32 +114,23 @@ def repairs(mask, origin, k, walls: list[FinalWall], missing: list[tuple[str, P]
                     for s in sides
                 ):
                     continue
-                # Trim short corner notches before capping.
-                stable = np.flatnonzero(abs(band - rail) < 200)
-                if stable[0] > 0:
-                    lo += (stable[0] + 1) * k
-                if stable[-1] < len(band) - 1:
-                    hi -= (len(band) - stable[-1]) * k
+                # Require three consecutive rows reaching the rail. A single
+                # protrusion at a column notch cannot support a return.
+                reaches = band >= rail
+                starts = np.flatnonzero(reaches[:-2] & reaches[1:-1] & reaches[2:])
+                if not len(starts):
+                    continue
+                first = max(0, round(lo / k + origin[j]))
+                if starts[0] > 0:
+                    lo = (first + starts[0] - origin[j]) * k
+                if starts[-1] + 3 < len(band):
+                    hi = (first + starts[-1] + 2 - origin[j]) * k
                 if not lo < p[j] < hi:
                     continue
-                # A stepped facade may continue past the first return. Prefer
-                # an existing cross wall that reaches the same outer edge.
-                anchors = []
-                for w in caps:
-                    a, b = sorted((sign * w.a[i], sign * w.b[i]))
-                    if inner <= a < rail and abs(b - rail) < 280:
-                        anchors.append(w.a[j])
+                # Complete each return from the existing cross wall, without
+                # following a stepped facade into the next bay.
                 patch = []
-                ends = []
-                for v, direction in ((lo, -1), (hi, 1)):
-                    nearby = [t for t in anchors if 0 < direction * (t - v) < 4000]
-                    if nearby:
-                        anchor = min(nearby, key=lambda t, v=v: abs(t - v))
-                        extra = segment(min(v, anchor), max(v, anchor))
-                        if len(extra) and np.mean(abs(extra - rail) < 200) > 0.9:
-                            ends.append(anchor)
-                            continue
-                    ends.append(v)
+                for v in (lo, hi):
                     end = max(
                         [inner]
                         + [
@@ -150,7 +141,7 @@ def repairs(mask, origin, k, walls: list[FinalWall], missing: list[tuple[str, P]
                     )
                     if end < rail - 100:
                         patch.append(WorkWall(point(end, v), point(rail, v), 120, "exterior"))
-                yield [*patch, WorkWall(point(rail, ends[0]), point(rail, ends[1]), 120, "exterior")]
+                yield [*patch, WorkWall(point(rail, lo), point(rail, hi), 120, "exterior")]
 
 
 def complete(work, openings, rect, labels, png, size, origin, k, crop):
@@ -166,16 +157,20 @@ def complete(work, openings, rect, labels, png, size, origin, k, crop):
         ox -= crop.x
         oy -= crop.y
 
-    def inside(p):
+    def inside(p, tolerance=0):
         x, y = round(p[0] / k + ox), round(p[1] / k + oy)
-        return 0 <= y < mask.shape[0] and 0 <= x < mask.shape[1] and mask[y, x]
+        if not (0 <= y < mask.shape[0] and 0 <= x < mask.shape[1]):
+            return False
+        return mask[
+            max(0, y - tolerance) : y + tolerance + 1, max(0, x - tolerance) : x + tolerance + 1
+        ].any()
 
     eligible = [item for item in missing if inside(item[1])]
     if not eligible:
         return rect
     for patch in repairs(mask, (ox, oy), k, walls, eligible):
         if not all(
-            inside((w.a[0] + t * (w.b[0] - w.a[0]), w.a[1] + t * (w.b[1] - w.a[1])))
+            inside((w.a[0] + t * (w.b[0] - w.a[0]), w.a[1] + t * (w.b[1] - w.a[1])), tolerance=1)
             for w in patch
             for t in np.linspace(0.05, 0.95, 20)
         ):

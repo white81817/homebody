@@ -15,9 +15,10 @@ from dataclasses import dataclass
 
 from ..vision.raw import RawExtraction, RawRoom
 from . import schema as s
+from .footprint import complete
 from .furniture_match import FurnitureObservation, infer_rooms, place_observed_furniture
 from .geometry import P, cross, dot, point_in_polygon, signed_area, sub, unit
-from .rectify import FinalWall, WorkWall, rectify
+from .rectify import FinalWall, RectifyResult, WorkWall, rectify
 from .review import PING_M2, area_m2, is_interior, suggest_scale, unit_candidates
 from .rooms import GraphWall, find_faces, structural_box
 from .roomtypes import room_type_for
@@ -125,7 +126,10 @@ def mm_pt(p: P) -> s.Pt:
 def build_walls(
     work: list[WorkWall], openings_mm: list[tuple[P, P]], warn: Warn
 ) -> tuple[list[FinalWall], list[s.Wall]]:
-    rect = rectify(work, openings_mm)
+    return _materialize(rectify(work, openings_mm), warn)
+
+
+def _materialize(rect: RectifyResult, warn: Warn) -> tuple[list[FinalWall], list[s.Wall]]:
     if len(rect.walls) > s.MAX_WALLS:
         raise ValueError("too many wall segments")
     if rect.short_dropped:
@@ -289,6 +293,7 @@ def postprocess(
     calibration: Calibration | None = None,
     area: AreaTarget | None = None,
     units: str | None = None,
+    png: bytes | None = None,
     origin_px: tuple[float, float] | None = None,
 ) -> PostprocessResult:
     defaults = defaults or s.Defaults()
@@ -346,10 +351,23 @@ def postprocess(
             )
             for w in raw.walls
         ]
-        final, walls = build_walls(work, openings_mm, warn)
+        rect = rectify(work, openings_mm)
         candidates = unit_candidates(
-            raw, final, origin_px, k, crop or s.Crop(x=0, y=0, width=image_width, height=image_height)
+            raw, rect.walls, origin_px, k, crop or s.Crop(x=0, y=0, width=image_width, height=image_height)
         )
+        if png and not candidates and raw.rooms:
+            rect = complete(
+                work,
+                openings_mm,
+                rect,
+                [(r.name, mm(r.label_at.t())) for r in raw.rooms],
+                png,
+                (image_width, image_height),
+                origin_px,
+                k,
+                crop,
+            )
+        final, walls = _materialize(rect, warn)
         if candidates:
             warn("MULTI_UNIT", "圖面可能包含多戶，請選擇一戶或手動框選後重新辨識。")
         review = [w.id for w in walls if w.needs_review]
@@ -406,6 +424,10 @@ def postprocess(
         rooms = derive_rooms(final, labels, warn, redundant=redundant)
         redundant.difference_update(o.wall_id for o in openings)
         walls = [w for w in walls if w.id not in redundant]
+        for warning in warnings:
+            if warning.code == "DANGLING_WALL":
+                warning.refs = [ref for ref in warning.refs if ref not in redundant]
+        warnings[:] = [w for w in warnings if w.code != "DANGLING_WALL" or w.refs]
         furniture = (
             place_observed_furniture(
                 FurnitureObservation(

@@ -582,6 +582,12 @@ async def extract(
         provider_name, model = stored["provider"], stored["model"]
         origin = tuple(stored["originPx"])
         replayed = True
+        try:
+            png = await run_in_threadpool(
+                request.app.state.storage.get, project["id"], f"{project['image_id']}.png"
+            )
+        except FileNotFoundError:
+            png = None
     else:
         await run_in_threadpool(request.app.state.limits.ai, request, project["id"], x_account_token)
         png = await run_in_threadpool(
@@ -608,6 +614,7 @@ async def extract(
         result = await run_in_threadpool(
             lambda: postprocess(
                 raw,
+                png=png,
                 crop=crop,
                 image_width=project["image_width"],
                 image_height=project["image_height"],
